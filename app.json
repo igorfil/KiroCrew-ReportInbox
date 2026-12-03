@@ -1,0 +1,41 @@
+{
+  "name": "report-inbox",
+  "version": "0.2.0",
+  "displayName": "Report Inbox",
+  "description": "A central inbox for HTML reports published by your agents. Switch between a card grid and a daily digest, track unread reports, and archive the ones you have handled.",
+  "author": "igorfil",
+  "iconPath": "assets/icon.png",
+  "agents": [
+    "agents/report-publisher.json"
+  ],
+  "skills": [
+    "skills/publish-report"
+  ],
+  "tags": [
+    "reports",
+    "agents",
+    "inbox"
+  ],
+  "permissions": {
+    "api": [
+      "/api/artifacts",
+      "/apps/report-inbox/api"
+    ],
+    "network": true
+  },
+  "backend": {
+    "entryPoint": "backend/server.py",
+    "port": "auto",
+    "healthCheck": "/health"
+  },
+  "ui": {
+    "entry": "dist/index.mjs",
+    "pages": [
+      {
+        "route": "/apps/report-inbox",
+        "label": "Report Inbox",
+        "icon": "Package"
+      }
+    ]
+  }
+}
