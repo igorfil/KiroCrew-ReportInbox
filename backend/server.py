@@ -26,7 +26,7 @@ APP_NAME = os.environ.get("KIROCREW_APP_NAME", "report-inbox")
 PORT = int(os.environ.get("PORT", "9100"))
 MAX_BODY_BYTES = 64 * 1024
 MAX_FEED_BYTES = 8 * 1024 * 1024
-MAX_REPORT_HTML = 2 * 1024 * 1024
+MAX_REPORT_HTML = 25 * 1024 * 1024
 FEED_TIMEOUT_SECS = 8
 FEED_CACHE_SECS = 15
 # The gateway proxy gives up after 30 s; answer before that and let a slow sync finish in the background.
@@ -36,8 +36,46 @@ REPORT_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,299}$")
 REMOTE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 SSH_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,254}$")
 REMOTE_PATH_RE = re.compile(r"^[A-Za-z0-9~/][A-Za-z0-9_./~-]{0,255}$")
-DEFAULT_REMOTE_PATH = "~/.kiro/crew/artifacts"
 SYNC_TIMEOUT_SECS = 60
+DETECT_TIMEOUT_SECS = 20
+DETECT_TTL_SECS = 600
+SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
+DETECT_MARKER = "KIROCREW_ARTIFACTS="
+# Kiro Crew keeps artifacts in <data home>/artifacts, where the data home is KIROCREW_HOME or
+# ~/.kiro/crew. KIROCREW_HOME may be set only in the service definition, which a plain SSH
+# shell never sees, so check those first. Sent on stdin to `sh -s`, so the remote login shell
+# does not have to be POSIX. Read-only: it only reads files and prints one marker line.
+DETECT_SCRIPT = r"""
+use_home() {
+  h=$1
+  case $h in
+    "") return 1 ;;
+    "~") h=$HOME ;;
+    "~/"*) h=$HOME/${h#"~/"} ;;
+  esac
+  [ -d "$h/artifacts" ] || return 1
+  printf 'KIROCREW_ARTIFACTS=%s\n' "$h/artifacts"
+  exit 0
+}
+env_file=/etc/kirocrew/kirocrew.env
+if [ -r "$env_file" ]; then
+  use_home "$(sed -n 's/^[[:space:]]*KIROCREW_HOME=//p' "$env_file" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/")"
+fi
+for unit in /etc/systemd/system/kirocrew.service "$HOME/.config/systemd/user/kirocrew.service"; do
+  for f in "$unit".d/*.conf "$unit"; do
+    [ -r "$f" ] || continue
+    use_home "$(sed -n 's/^Environment=.*KIROCREW_HOME=\([^" ]*\).*/\1/p' "$f" | tail -n 1)"
+  done
+done
+plist="$HOME/Library/LaunchAgents/dev.kirocrew.gateway.plist"
+if [ -r "$plist" ] && command -v plutil >/dev/null 2>&1; then
+  use_home "$(plutil -extract EnvironmentVariables.KIROCREW_HOME raw -o - "$plist" 2>/dev/null)"
+fi
+use_home "${KIROCREW_HOME:-}"
+use_home "$HOME/.kiro/crew"
+echo "no Kiro Crew artifacts folder found on this host; set the path for this source" >&2
+exit 3
+"""
 
 try:
     from kiro_crew.apps.proxy_auth import verify_proxy_request
@@ -60,6 +98,7 @@ STATE_FILE = DATA_DIR / "state.json"
 CONFIG_FILE = DATA_DIR / "config.json"
 _LOCK = threading.Lock()
 _REMOTE_CACHE: dict[str, Any] = {"at": 0.0, "payload": {"reports": [], "errors": []}}
+_DETECTED_PATHS: dict[str, tuple[float, str]] = {}
 
 
 def _empty_state() -> dict[str, list[str]]:
@@ -181,7 +220,7 @@ def _load_config() -> dict[str, list[dict[str, str]]]:
         if feed.get("host"):
             try:
                 host = _clean_ssh_host(feed.get("host"))
-                path = _clean_remote_path(feed.get("path") or DEFAULT_REMOTE_PATH)
+                path = _clean_remote_path(feed["path"]) if feed.get("path") else ""
             except ValueError:
                 continue
             seen.add(feed_id)
@@ -227,27 +266,60 @@ def _rsync_binary() -> str:
     raise RuntimeError("rsync is not installed")
 
 
+def _stderr_summary(result: subprocess.CompletedProcess[str], fallback: str) -> str:
+    lines = [ln.strip() for ln in (result.stderr or "").strip().splitlines() if ln.strip()]
+    return " | ".join(lines[:3])[:400] if lines else fallback
+
+
+def _detect_remote_path(host: str) -> str:
+    """Find the remote crew's artifact folder, the same way Kiro Crew resolves its data home."""
+    cached = _DETECTED_PATHS.get(host)
+    if cached and time.monotonic() - cached[0] < DETECT_TTL_SECS:
+        return cached[1]
+    result = subprocess.run(  # noqa: S603 -- argv list, host validated, fixed script on stdin
+        ["ssh", *SSH_OPTIONS, "--", host, "sh -s"],
+        input=DETECT_SCRIPT,
+        capture_output=True,
+        text=True,
+        timeout=DETECT_TIMEOUT_SECS,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(_stderr_summary(result, f"artifact folder detection exited {result.returncode}"))
+    found = [ln[len(DETECT_MARKER):].strip() for ln in result.stdout.splitlines() if ln.startswith(DETECT_MARKER)]
+    if not found:
+        raise RuntimeError("could not detect the artifact folder; set the path for this source")
+    try:
+        path = _clean_remote_path(found[-1])
+    except ValueError:
+        raise RuntimeError(f"detected artifact folder is not a supported path: {found[-1][:200]}") from None
+    _DETECTED_PATHS[host] = (time.monotonic(), path)
+    return path
+
+
 def _sync_ssh_feed(feed: dict[str, str]) -> list[dict[str, Any]]:
     """Pull a crew's artifact folders over SSH, then read the tagged HTML reports.
 
     Only meta.json and current.html of each artifact are copied. SSH uses your own
     keys and ssh config; host keys must already be trusted (no first-use prompt).
+    A source without a path has its artifact folder detected on the remote.
     """
     dest = DATA_DIR / "remote" / feed["id"]
     dest.mkdir(parents=True, exist_ok=True)
-    source = f"{feed['host']}:{feed['path'].rstrip('/')}/"
+    remote_path = feed["path"] or _detect_remote_path(feed["host"])
+    source = f"{feed['host']}:{remote_path.rstrip('/')}/"
     command = [
         _rsync_binary(),
         "-a",
         "--delete",
         "--prune-empty-dirs",
-        "--max-size=3m",
+        "--max-size=25m",
         "--include=/*/",
         "--include=/*/meta.json",
         "--include=/*/current.html",
         "--exclude=*",
         "-e",
-        "ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes",
+        " ".join(["ssh", *SSH_OPTIONS]),
         "--",
         source,
         f"{dest}/",
@@ -256,8 +328,7 @@ def _sync_ssh_feed(feed: dict[str, str]) -> list[dict[str, Any]]:
         command, capture_output=True, text=True, timeout=SYNC_TIMEOUT_SECS, check=False
     )
     if result.returncode != 0:
-        lines = [ln.strip() for ln in (result.stderr or "").strip().splitlines() if ln.strip()]
-        raise RuntimeError(" | ".join(lines[:3])[:400] if lines else f"rsync exited {result.returncode}")
+        raise RuntimeError(_stderr_summary(result, f"rsync exited {result.returncode}"))
     out: list[dict[str, Any]] = []
     for meta_path in sorted(dest.glob("*/meta.json")):
         slug = meta_path.parent.name
@@ -299,6 +370,37 @@ def _sync_ssh_feed(feed: dict[str, str]) -> list[dict[str, Any]]:
 def _save_config(config: dict[str, list[dict[str, str]]]) -> None:
     _write_json(CONFIG_FILE, config)
     _REMOTE_CACHE["at"] = 0.0
+    _DETECTED_PATHS.clear()
+
+
+def _open_report(payload: dict[str, Any]) -> None:
+    """Open a report in the default browser by copying its HTML to a file and launching it."""
+    slug = payload.get("id")
+    source_id = payload.get("source_id")
+    if not isinstance(slug, str) or not SLUG_RE.match(slug):
+        raise ValueError("invalid report id")
+    if payload.get("source") == "remote":
+        if not isinstance(source_id, str) or not SLUG_RE.match(source_id):
+            raise ValueError("invalid source")
+        src = DATA_DIR / "remote" / source_id / slug / "current.html"
+    else:
+        home = os.environ.get("KIROCREW_HOME")
+        base = Path(home).expanduser() if home else Path.home() / ".kiro" / "crew"
+        src = base / "artifacts" / slug / "current.html"
+    if not src.is_file():
+        raise ValueError("report file not found")
+    out_dir = DATA_DIR / "open"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / f"{slug}.html"
+    shutil.copyfile(src, target)
+    if sys.platform == "darwin":
+        argv = ["open", str(target)]
+    elif sys.platform.startswith("win"):
+        os.startfile(str(target))  # type: ignore[attr-defined]  # noqa: S606
+        return
+    else:
+        argv = ["xdg-open", str(target)]
+    subprocess.run(argv, check=True, timeout=10)  # noqa: S603 -- fixed argv, path built from validated slug
 
 
 def _public_config(config: dict[str, list[dict[str, str]]]) -> dict[str, Any]:
@@ -404,6 +506,28 @@ def _fetch_feed(feed: dict[str, str]) -> list[dict[str, Any]]:
     return out
 
 
+def _reset_stale_marks(reports: list[dict[str, Any]]) -> None:
+    """Clear read/archived marks for a report whose updated_at changed since it was last seen."""
+    versions_file = DATA_DIR / "versions.json"
+    versions = _load_json(versions_file, {})
+    if not isinstance(versions, dict):
+        versions = {}
+    stale: set[str] = set()
+    for report in reports:
+        key, stamp = report.get("key"), report.get("updated_at") or ""
+        if not isinstance(key, str) or not stamp:
+            continue
+        if key in versions and versions[key] != stamp:
+            stale.add(key)
+        versions[key] = stamp
+    if stale:
+        state = _load_state()
+        state["read"] = [k for k in state["read"] if k not in stale]
+        state["archived"] = [k for k in state["archived"] if k not in stale]
+        _save_state(state)
+    _write_json(versions_file, versions)
+
+
 def _refresh_remote() -> None:
     config = _load_config()
     reports: list[dict[str, Any]] = []
@@ -413,6 +537,10 @@ def _refresh_remote() -> None:
             reports.extend(_sync_ssh_feed(feed) if feed.get("host") else _fetch_feed(feed))
         except Exception as exc:  # one bad feed must not hide the others
             errors.append({"feed": feed["name"], "error": str(exc)[:300] or type(exc).__name__})
+    try:
+        _reset_stale_marks(reports)
+    except OSError:
+        pass
     with _LOCK:
         _REMOTE_CACHE["at"] = time.monotonic()
         _REMOTE_CACHE["payload"] = {"reports": reports, "errors": errors}
@@ -514,6 +642,10 @@ class Handler(BaseHTTPRequestHandler):
                     _save_state(state)
                 self._json(200, state)
                 return
+            if route == "/open":
+                _open_report(payload)
+                self._json(200, {"ok": True})
+                return
             if route == "/config":
                 with _LOCK:
                     config = _load_config()
@@ -523,7 +655,7 @@ class Handler(BaseHTTPRequestHandler):
                         if not isinstance(name, str) or not name.strip() or len(name) > 80:
                             raise ValueError("invalid source name")
                         host = _clean_ssh_host(payload.get("host"))
-                        path = _clean_remote_path(payload.get("path") or DEFAULT_REMOTE_PATH)
+                        path = _clean_remote_path(payload["path"]) if payload.get("path") else ""
                         feed_id = _new_feed_id(name, {feed["id"] for feed in config["feeds"]})
                         config["feeds"].append({"id": feed_id, "name": name.strip(), "host": host, "path": path})
                     elif action == "add_feed":
@@ -549,6 +681,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             self._json(400, {"error": str(exc)[:200]})
+        except subprocess.SubprocessError:
+            self._json(500, {"error": "could not launch the browser"})
         except OSError:
             self._json(500, {"error": "could not save data"})
 

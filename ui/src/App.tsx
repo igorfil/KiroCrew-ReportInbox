@@ -50,6 +50,7 @@ type RemotePayload = {
 
 const API = '/apps/report-inbox/api'
 const VIEW_KEY = 'report-inbox:view'
+const SEEN_KEY = 'report-inbox:seen'
 const EMPTY_STATE: InboxState = { read: [], archived: [], deleted: [] }
 
 function agentOf(artifact: Artifact): string {
@@ -260,6 +261,42 @@ export default function ReportInbox() {
     (report) => !deleted.has(report.key) && !archived.has(report.key) && !read.has(report.key),
   ).length
 
+  const [notifyPermission, setNotifyPermission] = useState<string>(
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+  )
+
+  // Unread count in the browser tab title.
+  useEffect(() => {
+    document.title = unreadCount > 0 ? `(${unreadCount}) Report Inbox` : 'Report Inbox'
+  }, [unreadCount])
+
+  // Desktop notification for unread reports that were not there on the last check.
+  useEffect(() => {
+    if (loading) return
+    let seen: string[] | null = null
+    try {
+      const raw = localStorage.getItem(SEEN_KEY)
+      seen = raw ? (JSON.parse(raw) as string[]) : null
+    } catch { seen = null }
+    const fresh = seen
+      ? reports.filter(
+          (r) => !seen!.includes(r.key) && !deleted.has(r.key) && !archived.has(r.key) && !read.has(r.key),
+        )
+      : []
+    if (fresh.length > 0 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification(
+        fresh.length === 1 ? `New report: ${fresh[0].name}` : `${fresh.length} new reports`,
+        { body: fresh.slice(0, 3).map((r) => r.agent).join(', ') },
+      )
+    }
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(reports.map((r) => r.key))) } catch { /* optional */ }
+  }, [reports, loading, deleted, archived, read])
+
+  const enableNotifications = useCallback(async () => {
+    if (typeof Notification === 'undefined') return
+    setNotifyPermission(await Notification.requestPermission())
+  }, [])
+
   const updateState = useCallback(async (action: string, key: string) => {
     try {
       const next = await api.request<InboxState>(`${API}/state`, {
@@ -275,7 +312,6 @@ export default function ReportInbox() {
 
   const openReport = useCallback((report: Report) => {
     setSelectedKey(report.key)
-    setOpenReportKey('')
     if (!read.has(report.key)) void updateState('read', report.key)
   }, [read, updateState])
 
@@ -349,8 +385,29 @@ export default function ReportInbox() {
     return groups
   }, [visible])
 
+  const openInBrowser = useCallback(async (report: Report) => {
+    // The backend runs on this computer: it saves the report and opens it with the system browser.
+    const parts = report.key.split(':')
+    const body =
+      report.source === 'remote'
+        ? { source: 'remote', source_id: parts[1], id: parts.slice(2).join(':') }
+        : { source: 'local', id: report.slug || report.key }
+    try {
+      await api.request(`${API}/open`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    } catch {
+      setError('Could not open this report in the browser.')
+    }
+  }, [api])
+
   const actions = (report: Report) => (
     <div className="ri-detail-actions">
+      <button className="ri-button" onClick={() => void openInBrowser(report)}>
+        Open in browser
+      </button>
       <button className="ri-button" onClick={() => void updateState(read.has(report.key) ? 'unread' : 'read', report.key)}>
         Mark {read.has(report.key) ? 'unread' : 'read'}
       </button>
@@ -363,15 +420,38 @@ export default function ReportInbox() {
     </div>
   )
 
+  if (view === 'cards' && selected) {
+    return (
+      <div className="ri-root ri-reader">
+        <style>{CSS}</style>
+        <header className="ri-reader-header">
+          <button className="ri-button" onClick={() => setSelectedKey('')}>← Back to inbox</button>
+          <div className="ri-reader-title">
+            <h1>{selected.name}</h1>
+            <p className="ri-muted">{selected.agent} · {selected.sourceName} · {dateOf(selected)?.toLocaleString()}</p>
+          </div>
+          {actions(selected)}
+        </header>
+        {error && <div className="ri-banner">{error}</div>}
+        <div className="ri-reader-body">
+          <ReportBody report={selected} />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="ri-root">
       <style>{CSS}</style>
       <header className="ri-header">
         <div>
-          <h1>Report Inbox</h1>
+          <h1>Report Inbox{unreadCount > 0 ? ` (${unreadCount})` : ''}</h1>
           <p>{reports.length} reports · {unreadCount} unread</p>
         </div>
         <div className="ri-header-actions">
+          {notifyPermission === 'default' && (
+            <button className="ri-button" onClick={() => void enableNotifications()}>Notify me</button>
+          )}
           <div className="ri-switch" aria-label="Report layout">
             <button className={view === 'cards' ? 'active' : ''} onClick={() => setView('cards')}>Cards</button>
             <button className={view === 'digest' ? 'active' : ''} onClick={() => setView('digest')}>Digest</button>
@@ -392,7 +472,7 @@ export default function ReportInbox() {
         <div className="ri-filters">
           {(['inbox', 'unread', 'archived'] as Filter[]).map((item) => (
             <button key={item} className={filter === item ? 'active' : ''} onClick={() => setFilter(item)}>
-              {item === 'inbox' ? 'Inbox' : item === 'unread' ? 'Unread' : 'Archived'}
+              {item === 'inbox' ? 'Inbox' : item === 'unread' ? `Unread (${unreadCount})` : 'Archived'}
             </button>
           ))}
         </div>
@@ -455,7 +535,7 @@ export default function ReportInbox() {
               return (
                 <button
                   key={report.key}
-                  className={`ri-card ${selectedKey === report.key ? 'selected' : ''}`}
+                  className="ri-card"
                   onClick={() => openReport(report)}
                 >
                   <span className="ri-card-top">
@@ -472,23 +552,6 @@ export default function ReportInbox() {
               )
             })}
           </section>
-          <aside className="ri-detail">
-            {selected ? (
-              <>
-                <span className="ri-tag">{selected.sourceName}</span>
-                <h2>{selected.name}</h2>
-                <p className="ri-muted">{selected.agent} · {dateOf(selected)?.toLocaleString()}</p>
-                <p>{selected.description || selected.snippet || 'No summary provided.'}</p>
-                <div className="ri-detail-actions">
-                  <button className="ri-button primary" onClick={() => setOpenReportKey(selected.key)}>Read report</button>
-                </div>
-                {actions(selected)}
-                {openReportKey === selected.key && <ReportBody report={selected} />}
-              </>
-            ) : (
-              <p className="ri-muted">Select a report to read it.</p>
-            )}
-          </aside>
         </div>
       ) : (
         <main className="ri-digest">
@@ -567,20 +630,16 @@ const CSS = `
 .ri-banner { margin:14px 28px 0; padding:10px 12px; border:1px solid var(--danger); border-radius:8px; color:var(--danger); }
 .ri-empty { display:grid; place-content:center; min-height:300px; text-align:center; color:var(--muted); }
 .ri-empty p { margin:6px 0 0; }
-.ri-cards-layout { display:grid; grid-template-columns:minmax(0,1fr) 390px; gap:20px; padding:22px 28px 30px; }
-.ri-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; align-content:start; }
+.ri-cards-layout { padding:22px 28px 30px; }
+.ri-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; align-content:start; }
 .ri-card { display:flex; flex-direction:column; min-width:0; padding:17px; border:1px solid var(--border); border-radius:13px; background:var(--card); color:var(--text); text-align:left; cursor:pointer; }
 .ri-card:hover { border-color:var(--ri-accent); }
-.ri-card.selected { outline:2px solid var(--ri-accent); }
 .ri-card-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:13px; }
 .ri-avatar { display:grid; place-items:center; width:34px; height:34px; border-radius:9px; background:color-mix(in srgb, var(--ri-accent) 14%, transparent); color:var(--ri-accent); font-size:11px; font-weight:750; }
 .ri-unread { padding:2px 8px; border-radius:99px; background:color-mix(in srgb, var(--ri-accent) 14%, transparent); color:var(--ri-accent); font-size:11px; }
 .ri-card-title { font-size:16px; font-weight:650; }
 .ri-card-summary { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:42px; margin:6px 0 16px; color:var(--muted); font-size:12px; }
 .ri-card-foot { display:flex; justify-content:space-between; gap:8px; margin-top:auto; padding-top:12px; border-top:1px solid var(--border); color:var(--muted); font-size:11px; }
-.ri-detail { align-self:start; min-width:0; padding:22px; border:1px solid var(--border); border-radius:13px; background:var(--card); }
-.ri-detail h2 { margin:10px 0 4px; font-size:21px; }
-.ri-detail p { overflow-wrap:anywhere; }
 .ri-tag { display:inline-block; padding:3px 9px; border-radius:99px; background:color-mix(in srgb, var(--ri-accent) 14%, transparent); color:var(--ri-accent); font-size:11px; }
 .ri-muted { color:var(--muted); font-size:12px; }
 .ri-error { color:var(--danger); }
@@ -595,6 +654,14 @@ const CSS = `
 .ri-dot { width:7px; height:7px; border-radius:50%; background:var(--ri-accent); flex:none; }
 .ri-digest-summary { display:block; margin-top:6px; color:var(--muted); }
 .ri-digest-body { margin-top:16px; padding-top:4px; border-top:1px solid var(--border); }
-@media (max-width:1000px) { .ri-cards-layout { grid-template-columns:1fr; } .ri-feed-form { grid-template-columns:1fr; } }
-@media (max-width:680px) { .ri-header,.ri-toolbar { padding-left:16px; padding-right:16px; } .ri-grid { grid-template-columns:1fr; } .ri-select { margin-left:0; } .ri-digest { padding:18px 14px 30px; } .ri-sources { margin-left:16px; margin-right:16px; } }
+.ri-reader { display:flex; flex-direction:column; overflow:hidden; }
+.ri-reader-header { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:14px 28px; border-bottom:1px solid var(--border); }
+.ri-reader-title { flex:1; min-width:200px; }
+.ri-reader-title h1 { margin:0; font-size:19px; overflow-wrap:anywhere; }
+.ri-reader-title p { margin:2px 0 0; }
+.ri-reader-header .ri-detail-actions { margin:0; }
+.ri-reader-body { flex:1; min-height:0; display:flex; flex-direction:column; padding:16px 28px 24px; }
+.ri-reader-body .ri-frame { flex:1; height:auto; min-height:300px; margin-top:0; }
+@media (max-width:1000px) { .ri-feed-form { grid-template-columns:1fr; } }
+@media (max-width:680px) { .ri-header,.ri-toolbar { padding-left:16px; padding-right:16px; } .ri-grid { grid-template-columns:1fr; } .ri-select { margin-left:0; } .ri-digest { padding:18px 14px 30px; } .ri-sources { margin-left:16px; margin-right:16px; } .ri-reader-header,.ri-reader-body { padding-left:16px; padding-right:16px; } }
 `

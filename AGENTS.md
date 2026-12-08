@@ -37,11 +37,20 @@ Apps cannot read another crew's artifact library through Kiro Crew. Each remote 
 separate gateway, and app installs do not sync between crews. So the backend pulls remote reports itself.
 Two source types exist in `config.json`:
 
-- **SSH source** (`host`, `path`) — the preferred one. The backend runs `rsync` over SSH and
+- **SSH source** (`host`, optional `path`) — the preferred one. The backend runs `rsync` over SSH and
   copies only `*/meta.json` and `*/current.html` from the remote artifact folder
-  (default `~/.kiro/crew/artifacts`) into `<data>/remote/<source-id>/`. It then keeps entries
+  into `<data>/remote/<source-id>/`. It then keeps entries
   tagged `report-inbox` with `kind == "html"`. Remote agents just use `artifact_save` as usual.
-  Nothing is installed or run on the remote.
+  Nothing is installed on the remote.
+- **Artifact folder auto-detect.** A source with an empty `path` (the default) has its folder found
+  on the remote. Kiro Crew has no setting for it: it is always `<data home>/artifacts`, where the
+  data home is `KIROCREW_HOME` or `~/.kiro/crew`. `KIROCREW_HOME` may be set only in the service
+  definition, which a plain SSH shell never sees. So `DETECT_SCRIPT` (read-only, sent to `sh -s` on stdin)
+  checks, in order: `/etc/kirocrew/kirocrew.env`, the systemd unit and its drop-ins (system, then user),
+  the launchd plist `~/Library/LaunchAgents/dev.kirocrew.gateway.plist`, `$KIROCREW_HOME` in the SSH
+  shell, then `~/.kiro/crew`. The first candidate whose `artifacts/` folder exists wins. The result
+  is cached per host for `DETECT_TTL_SECS` (10 min) and cleared on any config change. If Kiro
+  Crew's layout changes, update `DETECT_SCRIPT`. An explicit `path` skips detection.
 - **URL feed** (`url`, optional `token`) — an HTTPS JSON file `{"reports":[{id,title,agent,description,created_at,updated_at,html}]}`.
   Kept for hosts without SSH. `scripts/publish_feed.py` writes this format.
 
@@ -62,7 +71,7 @@ and the backend strips that prefix.
 | GET | `/state` | `{read, archived, deleted}` report keys. |
 | POST | `/state` | `{action, key}`; actions: `read`, `unread`, `archive`, `unarchive`, `delete`, `restore`, `forget`, `set`. |
 | GET | `/config` | Sources, with tokens redacted to `has_token`. |
-| POST | `/config` | `add_ssh_feed` {name, host, path?}, `add_feed` {name, url, token?}, `remove_feed` {id}. |
+| POST | `/config` | `add_ssh_feed` {name, host, path? (empty = auto-detect)}, `add_feed` {name, url, token?}, `remove_feed` {id}. |
 | GET | `/remote-reports` | `{reports, errors}` merged from all remote sources. |
 
 Report keys: local = artifact slug, remote = `remote:<source-id>:<id>`.
