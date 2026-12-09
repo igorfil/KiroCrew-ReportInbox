@@ -125,6 +125,27 @@ def test_rate_limited_notes_go_out_on_a_later_pass(start_backend, gateway, home)
     ]
 
 
+def test_a_note_that_cannot_be_cleared_does_not_hold_up_new_ones(notified, gateway, home):
+    gateway.ack_status = 403
+    notified.post("/state", {"action": "read", "key": "aaaa000000000003"})
+    write_artifact(home, "aaaa000000000004", "Fresh findings")
+
+    notified.post("/state", {"action": "read", "key": "unrelated"})
+
+    assert eventually(lambda: "New report: Fresh findings" in gateway.pushed_titles())
+
+
+def test_a_note_that_could_not_be_cleared_is_cleared_on_a_later_pass(notified, gateway):
+    gateway.ack_status = 403
+    notified.post("/state", {"action": "read", "key": "aaaa000000000003"})
+    time.sleep(0.5)
+    gateway.ack_status = 200
+
+    notified.post("/state", {"action": "read", "key": "unrelated"})
+
+    assert eventually(gateway.acked_titles) == ["New report: Weekly digest"]
+
+
 def test_unverified_gateway_origin_never_receives_the_secret(start_backend, gateway, home):
     write_artifact(home, "aaaa000000000001", "Report")
     backend = start_backend(gateway_origin=gateway.url, origin_proof="forged")

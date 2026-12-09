@@ -354,6 +354,7 @@ export default function ReportInbox() {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [error, setError] = useState('')
   const inflight = useRef<Promise<void> | null>(null)
+  const queued = useRef<Promise<void> | null>(null)
   const stateRef = useRef(state)
   stateRef.current = state
 
@@ -374,44 +375,54 @@ export default function ReportInbox() {
 
   const load = useCallback((): Promise<void> => {
     // Polls and clicks share one in-flight load so overlapping requests never race each other.
-    if (inflight.current) return inflight.current
-    const run = (async () => {
-      setSyncingLocal(true)
-      const savedPrefs = await api.get<Partial<Prefs>>(`${API}/prefs`).catch(() => null)
-      const nextPrefs = { ...DEFAULT_PREFS, ...(savedPrefs || {}) }
-      const localQueries = nextPrefs.local_artifacts === false ? [] : [
-        `/api/artifacts?tag=${INBOX_TAG}&snippet=1`,
-        ...nextPrefs.kinds.map((kind) => `/api/artifacts?kind=${encodeURIComponent(kind)}&snippet=1`),
-      ]
-      const [lists, saved, config, remote] = await Promise.all([
-        Promise.all(localQueries.map((query) => api.get<{ artifacts: Artifact[] }>(query).catch(() => null))),
-        api.get<InboxState>(`${API}/state`).catch(() => null),
-        api.get<{ feeds: Feed[] }>(`${API}/config`).catch(() => null),
-        api.get<RemotePayload>(`${API}/remote-reports`).catch(() => null),
-      ])
-      if (savedPrefs) setPrefs(nextPrefs)
-      if (localQueries.length === 0) {
-        setLocalReports([])
-        setLastUpdated(Date.now())
-      } else if (lists.some(Boolean)) {
-        const bySlug = new Map<string, Artifact>()
-        lists.forEach((list) => (Array.isArray(list?.artifacts) ? list.artifacts : []).forEach((artifact) => bySlug.set(artifact.slug, artifact)))
-        setLocalReports(Array.from(bySlug.values())
-          .filter((artifact) => KIND_OPTIONS.some((option) => option.kind === (artifact.kind || 'html')))
-          .map(toLocalReport))
-        setLastUpdated(Date.now())
-        setError('')
-      } else {
-        setError('Could not load local reports. Check that Report Inbox is enabled.')
-      }
-      if (saved) setState(normalizeState(saved))
-      if (config) setFeeds(Array.isArray(config.feeds) ? config.feeds : [])
-      applyRemote(remote)
-      setLoading(false)
-      setSyncingLocal(false)
-    })().finally(() => { inflight.current = null })
-    inflight.current = run
-    return run
+    // A call made while one runs may follow a change, so it gets one more load after it, shared by all such calls.
+    const start = (): Promise<void> => {
+      const run = (async () => {
+        setSyncingLocal(true)
+        const savedPrefs = await api.get<Partial<Prefs>>(`${API}/prefs`).catch(() => null)
+        const nextPrefs = { ...DEFAULT_PREFS, ...(savedPrefs || {}) }
+        const localQueries = nextPrefs.local_artifacts === false ? [] : [
+          `/api/artifacts?tag=${INBOX_TAG}&snippet=1`,
+          ...nextPrefs.kinds.map((kind) => `/api/artifacts?kind=${encodeURIComponent(kind)}&snippet=1`),
+        ]
+        const [lists, saved, config, remote] = await Promise.all([
+          Promise.all(localQueries.map((query) => api.get<{ artifacts: Artifact[] }>(query).catch(() => null))),
+          api.get<InboxState>(`${API}/state`).catch(() => null),
+          api.get<{ feeds: Feed[] }>(`${API}/config`).catch(() => null),
+          api.get<RemotePayload>(`${API}/remote-reports`).catch(() => null),
+        ])
+        if (savedPrefs) setPrefs(nextPrefs)
+        if (localQueries.length === 0) {
+          setLocalReports([])
+          setLastUpdated(Date.now())
+        } else if (lists.some(Boolean)) {
+          const bySlug = new Map<string, Artifact>()
+          lists.forEach((list) => (Array.isArray(list?.artifacts) ? list.artifacts : []).forEach((artifact) => bySlug.set(artifact.slug, artifact)))
+          setLocalReports(Array.from(bySlug.values())
+            .filter((artifact) => KIND_OPTIONS.some((option) => option.kind === (artifact.kind || 'html')))
+            .map(toLocalReport))
+          setLastUpdated(Date.now())
+          setError('')
+        } else {
+          setError('Could not load local reports. Check that Report Inbox is enabled.')
+        }
+        if (saved) setState(normalizeState(saved))
+        if (config) setFeeds(Array.isArray(config.feeds) ? config.feeds : [])
+        applyRemote(remote)
+        setLoading(false)
+        setSyncingLocal(false)
+      })().finally(() => { inflight.current = null })
+      inflight.current = run
+      return run
+    }
+    if (!inflight.current) return start()
+    if (!queued.current) {
+      queued.current = inflight.current.catch(() => undefined).then(() => {
+        queued.current = null
+        return start()
+      })
+    }
+    return queued.current
   }, [api, applyRemote])
 
   const refresh = useCallback(async (sourceId?: string) => {
@@ -853,7 +864,7 @@ export default function ReportInbox() {
     setBusyPlace(key)
     try {
       if (!(await remove())) throw new Error('could not save')
-      showToast(`Removed ${label}.`, () => void restore().then(() => load()))
+      showToast(`Removed ${label}.`, () => void restore().then(() => load()).catch(() => setError('Could not restore that source.')))
       await load()
     } catch {
       setError('Could not remove that source. Try again.')
@@ -962,8 +973,10 @@ export default function ReportInbox() {
       if (event.key === '?') {
         setShowShortcuts((value) => !value)
       } else if (event.key === 'Escape') {
-        if (menuKey) setMenuKey('')
-        else if (showShortcuts) setShowShortcuts(false)
+        if (menuKey) {
+          setMenuKey('')
+          document.querySelector<HTMLButtonElement>(`[data-menu-for="${CSS.escape(menuKey)}"]`)?.focus()
+        } else if (showShortcuts) setShowShortcuts(false)
         else if (inReader) backToInbox()
         else if (openReportKey) setOpenReportKey('')
         else return
@@ -1039,8 +1052,7 @@ export default function ReportInbox() {
     const item = (entry: { label: string; checked?: boolean; run: () => void }) => (
       <button
         key={entry.label}
-        role={entry.checked === undefined ? 'menuitem' : 'menuitemradio'}
-        aria-checked={entry.checked}
+        aria-pressed={entry.checked}
         className={entry.checked ? 'checked' : ''}
         onClick={() => { setMenuKey(''); entry.run() }}
       >
@@ -1051,7 +1063,7 @@ export default function ReportInbox() {
       <span className="ri-menu-wrap">
         <button
           className="ri-menu-button"
-          aria-haspopup="menu"
+          data-menu-for={report.key}
           aria-expanded={open}
           aria-label={`More actions for ${report.name}`}
           title="Hide similar, pin, versions"
@@ -1060,9 +1072,9 @@ export default function ReportInbox() {
           ⋯
         </button>
         {open && (
-          <span className="ri-menu" role="menu">
+          <span className="ri-menu">
             {hide.map(item)}
-            <span className="ri-menu-label" role="presentation">This series</span>
+            <span className="ri-menu-label">This series</span>
             {series.map(item)}
           </span>
         )}
@@ -1444,7 +1456,6 @@ export default function ReportInbox() {
                 ref={addSourceButton}
                 className="ri-add-ghost"
                 aria-expanded={false}
-                aria-controls="ri-add-source-form"
                 onClick={openAddForm}
               >
                 <Plus size={16} strokeWidth={2} aria-hidden="true" />
@@ -1665,7 +1676,7 @@ export default function ReportInbox() {
                     <summary data-report-key={report.key} onFocus={() => setFocusKey(report.key)}>
                       <span>
                         <span className="ri-digest-title">
-                          {!read.has(report.key) && <span className="ri-dot" />}
+                          {!read.has(report.key) && <><span className="ri-dot" aria-hidden="true" /><span className="ri-sr-only">Unread: </span></>}
                           {report.name}
                           {!read.has(report.key) && updated.has(report.key) && <span className="ri-updated">Updated</span>}
                         </span>

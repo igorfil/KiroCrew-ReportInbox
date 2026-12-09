@@ -104,6 +104,7 @@ class FakeGateway:
     """The gateway routes the notifier calls: token exchange, notification push and ack."""
     url: str = ""
     push_limit: int = 1000
+    ack_status: int = 200
     pushed: list[dict[str, Any]] = field(default_factory=list)
     acked: list[str] = field(default_factory=list)
     token_requests: list[str] = field(default_factory=list)
@@ -136,6 +137,8 @@ def _gateway_handler(gateway: FakeGateway) -> type[BaseHTTPRequestHandler]:
             elif self.path == "/api/notifications/push":
                 gateway.pushed.append(body)
                 self._reply(200, {"ok": True, "note": {"ts": f"ts-{len(gateway.pushed)}"}})
+            elif self.path == "/api/notifications/own/ack" and gateway.ack_status != 200:
+                self._reply(gateway.ack_status, {"error": "permission not approved"})
             elif self.path == "/api/notifications/own/ack":
                 gateway.acked.append(body["ts"])
                 self._reply(200, {"ok": True})

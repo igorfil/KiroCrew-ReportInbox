@@ -107,7 +107,7 @@ a removed default or a folder path). The app adds no crews and no URL feeds itse
 `prefs.json` holds the kinds to show, hide rules (`agent`, `title`, `crew` and `kind`, each an exact match;
 `title` matches the series title, with dates and numbers removed), per-series `keep` and `pinned`, `auto_archive_days`,
 `archive_superseded`, `auto_folders` (legacy, see Source list), `off_folders`, `local_artifacts` and `seeded`. `_series_title` / `_TITLE_NOISE` in the backend
-must match `seriesTitle()` in `App.tsx`. `_hidden_by` must match `hiddenBy()` in `App.tsx`.
+must match `seriesTitle()` in `reports.ts`. `_hidden_by` must match `hiddenBy()` in `reports.ts`.
 
 ### Sidebar badge
 The number on the Report Inbox sidebar row is the count of the app's unread bell notifications. The dashboard
@@ -122,7 +122,8 @@ A `notes` thread (`_notify_loop`) keeps one note per unread Inbox report on the 
 - `notes.json` maps report key → note `ts`. When a report stops being unread, the backend acks its note
   (`POST /api/notifications/own/ack`) and drops it from the map.
 - Pushes go through `POST /api/notifications/push`. The gateway allows a burst of 10, then 1 every 10 s.
-  On a 429 the rest wait for a later pass.
+  On a 429 the rest wait for a later pass. A note that fails to push or ack stays for the next pass and does not
+  hold up the others; the failure is printed once to the backend log (`data/logs/backend.log`).
 - The pass runs every `NOTIFY_INTERVAL_SECS` (30 s), after each sync, and after every `POST /state` or `/prefs`.
 - Auth: verify `KIROCREW_GATEWAY_ORIGIN` against `KIROCREW_GATEWAY_ORIGIN_PROOF`, then trade
   `KIROCREW_PROXY_SECRET` for an app token (`POST /api/apps/report-inbox/token` with `X-App-Secret`).
@@ -145,8 +146,8 @@ and the backend strips that prefix.
 | POST | `/config` | `add_ssh_feed` {name, host, path? (empty = auto-detect), artifacts? (default true)}, `set_feed_artifacts` {id, enabled}, `remove_crew` {id}, `sync_crews` {crews: [{id, name, host}]}, `add_folder` {name, folder, host?}, `add_feed` {name, url, token?}, `remove_feed` {id} (also deletes its copy and index). Crews carry `artifacts` in `GET /config`. |
 | GET | `/remote-reports` | `{reports, errors, sources, auto_folders, fetched_at, next_sync_at, refreshing}` from the saved indexes. No HTML. |
 | GET | `/remote-reports/<source-id>/<id>` | `{html}` for one synced report. The file is looked up through the index, never taken from the request path. |
-| POST | `/sync` | `{}` wakes the sync loop; `{id}` syncs one source in a thread. Returns the same shape as `/remote-reports`. |
-| POST | `/open` | `{source, id, source_id?}`: copies the report to `<data>/open/` and opens it in the system browser on the gateway host. |
+| POST | `/sync` | `{}` wakes the sync loop; `{id}` syncs one source in a thread (at most one waiting per source). Returns the same shape as `/remote-reports`. |
+| POST | `/open` | `{source, id, source_id?}`: copies the report to `<data>/open/<source>.<id>.html` (copies older than a day are removed) and opens it in the system browser on the gateway host. |
 
 Report keys: local = artifact slug, remote = `remote:<source-id>:<id>`.
 
@@ -178,6 +179,8 @@ JSON files are written atomically and owner-only (`0600`).
   `<data>/remote/<id>/` copy.
 - SSH: host is validated by `SSH_HOST_RE` (no leading `-`, no option injection). Path by
   `REMOTE_PATH_RE` (no `..`). `rsync` runs as an argv list with `--` before operands, never through a shell.
+  It runs with `--no-links`, and served files are checked by their resolved path, so a symlink can never point a
+  report at another file on this computer. Symlinked files in local folders are skipped.
 - SSH uses `BatchMode=yes` and `StrictHostKeyChecking=yes`. The host key must already be in
   `~/.ssh/known_hosts`. Do not switch to `accept-new` or `no` to fix a first connection. Have
   the user run `ssh <host> true` once instead.
@@ -228,8 +231,7 @@ Install it only on the crew where you read reports. Remote crews need nothing in
 
 ## Known gaps / TODO
 
-- **Bug:** `SSH_OPTIONS` is missing `-o StrictHostKeyChecking=yes`, which the security rules above require.
-- The SSH pull has not succeeded end to end yet. It stopped on host-key verification for the DevSpace host.
+- The SSH pull has not succeeded end to end yet. It stopped on host-key verification for the remote host.
   App backends run in Kiro Crew's sandbox, and the strict tier hides `~/.ssh` keys (it keeps `known_hosts`).
   Check the sandbox tier when SSH fails.
 - The backend reads `<data home>/artifacts/` and `workspace-*/reports/` from disk (duplicate titles,
@@ -240,7 +242,6 @@ Install it only on the crew where you read reports. Remote crews need nothing in
 - `app.json` has no `platform` block (so the store says "not on Windows") and no `minKiroCrewVersion`.
   `ui.pages[].icon` is ignored for apps that are not built in.
 - The page polls every 30 s even when hidden. It could pause while `useAppInfo().active === false`.
-- `<data>/open/` is never cleaned, and its files are named `<id>.html` only, so reports from two sources can overwrite each other.
 - README still describes the URL-feed path as the main one. Update it to lead with SSH.
 - Add screenshots, and check that `assets/icon.png` is opaque (the publishing guide asks for that) before listing in the App Store.
 

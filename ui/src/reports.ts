@@ -72,10 +72,12 @@ export type RemoteReportRow = {
 export const INBOX_TAG = 'report-inbox'
 
 // Must match _TITLE_NOISE in backend/server.py: both sides decide which reports a title rule hides.
+// Python's \s under re.ASCII is only these characters; JS \s also matches Unicode spaces.
+const SPACE = '[ \\t\\n\\r\\f\\v]'
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?'
 const ORD = '(?:st|nd|rd|th)?'
 const TITLE_NOISE = [
-  new RegExp(`\\b${MONTH}\\s*\\d{1,2}${ORD}(?:\\s*[-–—]\\s*(?:${MONTH}\\s*)?\\d{1,2}${ORD})?(?:,?\\s*\\d{4})?`, 'gi'),
+  new RegExp(`\\b${MONTH}${SPACE}*\\d{1,2}${ORD}(?:${SPACE}*[-–—]${SPACE}*(?:${MONTH}${SPACE}*)?\\d{1,2}${ORD})?(?:,?${SPACE}*\\d{4})?`, 'gi'),
   /\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/g,
   /\d+/g,
 ]
@@ -120,11 +122,12 @@ const GENERIC_TAGS = new Set([INBOX_TAG, 'goal-report', 'report', 'reports', 'we
 // Mirrors _agent_of() in backend/server.py, so local and remote reports name agents the same way.
 export function agentOf(artifact: Artifact): string {
   const tags = artifact.tags || []
-  const tagged = tags.find((t) => t.startsWith('agent:'))?.slice('agent:'.length)
-  const member = /member-([a-z0-9][a-z0-9-]*[a-z0-9])/i.exec(artifact.session_key || '')?.[1]
-  const title = artifact.session_title !== DELETED_SESSION ? artifact.session_title : ''
+  const tagged = tags.find((t) => t.startsWith('agent:') && t.length > 'agent:'.length)?.slice('agent:'.length)
+  const member = /member-([a-z0-9][a-z0-9-]*[a-z0-9])/i.exec((artifact.session_key || '').trim().slice(0, 200))?.[1]
+  const sessionTitle = (artifact.session_title || '').trim().slice(0, 120)
+  const title = sessionTitle !== DELETED_SESSION ? sessionTitle : ''
   const topic = tags.find((t) => !GENERIC_TAGS.has(t) && !t.includes(':'))
-  return tagged || member || title || topic || 'Unknown agent'
+  return (tagged || member || title || topic || 'Unknown agent').slice(0, 120)
 }
 
 export function toLocalReport(artifact: Artifact): Report {

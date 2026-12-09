@@ -45,7 +45,8 @@ REMOTE_PATH_RE = re.compile(r"^[A-Za-z0-9~/][A-Za-z0-9_./~-]{0,255}$")
 SYNC_TIMEOUT_SECS = 60
 DETECT_TIMEOUT_SECS = 20
 DETECT_TTL_SECS = 600
-SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
+OPENED_TTL_SECS = 24 * 3600
+SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
 DETECT_MARKER = "KIROCREW_ARTIFACTS="
 REPORT_KINDS = ("html", "dashboard", "widget")
 DEFAULT_KINDS = ["html", "dashboard"]
@@ -61,7 +62,7 @@ DELETED_SESSION = "(deleted session)"
 # Tags that describe a report's cadence or purpose rather than who wrote it.
 GENERIC_TAGS = {INBOX_TAG, "goal-report", "report", "reports", "weekly", "daily", "monthly", "dashboard", "summary"}
 MEMBER_RE = re.compile(r"member-([a-z0-9][a-z0-9-]*[a-z0-9])", re.I)
-# Must match seriesTitle() in ui/src/App.tsx: both sides decide which reports a title rule hides.
+# Must match seriesTitle() in ui/src/reports.ts: both sides decide which reports a title rule hides.
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
 _ORD = r"(?:st|nd|rd|th)?"
 _TITLE_NOISE = [
@@ -516,7 +517,8 @@ def _clean_run(value: Any) -> str:
 
 
 def _rsync(source: str, dest: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
-    command = [_rsync_binary(), "-a", *args, "-e", " ".join(["ssh", *SSH_OPTIONS]), "--", source, f"{dest}/"]
+    # --no-links: a symlink from the remote would point at a file on this computer once copied.
+    command = [_rsync_binary(), "-a", "--no-links", *args, "-e", " ".join(["ssh", *SSH_OPTIONS]), "--", source, f"{dest}/"]
     return subprocess.run(  # noqa: S603 -- argv list, host and path validated before this call
         command, capture_output=True, text=True, timeout=SYNC_TIMEOUT_SECS, check=False
     )
@@ -534,7 +536,7 @@ def _agent_of(tags: list[str], meta: dict[str, Any], fallback: str) -> str:
 
 def _entry_from_meta(feed: dict[str, str], slug: str, meta: dict[str, Any], prefs: dict[str, Any]) -> dict[str, Any] | None:
     tags = [t for t in (meta.get("tags") or []) if isinstance(t, str)]
-    kind = meta.get("kind")
+    kind = meta.get("kind") or "html"  # same default as the page
     tagged = INBOX_TAG in tags
     if kind not in REPORT_KINDS or (kind not in prefs["kinds"] and not tagged):
         return None
@@ -641,7 +643,7 @@ def _file_entry(feed_id: str, crew: str, rid: str, agent: str, path: Path, prefs
 
 def _html_files(folder: Path) -> list[Path]:
     try:
-        files = sorted(path for path in folder.glob("*.html") if path.is_file() and path.name not in SKIP_FILES)
+        files = sorted(path for path in folder.glob("*.html") if path.is_file() and not path.is_symlink() and path.name not in SKIP_FILES)
     except OSError:
         return []
     return [path for path in files if path.stat().st_size <= MAX_REPORT_HTML][:MAX_FOLDER_FILES]
@@ -866,6 +868,17 @@ def _save_config(config: dict[str, list[dict[str, Any]]]) -> None:
     _NOTIFY_WAKE.set()
 
 
+def _prune_opened(out_dir: Path) -> None:
+    """Drop copies opened more than a day ago; the browser has long since loaded them."""
+    cutoff = time.time() - OPENED_TTL_SECS
+    for path in out_dir.glob("*.html"):
+        try:
+            if path.stat().st_mtime < cutoff:
+                path.unlink()
+        except OSError:
+            pass
+
+
 def _open_report(payload: dict[str, Any]) -> None:
     """Open a report in the default browser by copying its HTML to a file and launching it."""
     slug = payload.get("id")
@@ -885,7 +898,8 @@ def _open_report(payload: dict[str, Any]) -> None:
         raise ValueError("report file not found")
     out_dir = DATA_DIR / "open"
     out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / f"{slug}.html"
+    _prune_opened(out_dir)
+    target = out_dir / f"{_report_id(source_id if isinstance(source_id, str) and source_id else 'local', slug)}.html"
     shutil.copyfile(src, target)
     if sys.platform == "darwin":
         argv = ["open", str(target)]
@@ -1004,12 +1018,15 @@ def _fetch_feed(feed: dict[str, str]) -> list[dict[str, Any]]:
     return out
 
 
-def _reset_stale_marks(reports: list[dict[str, Any]]) -> None:
+def _reset_stale_marks(feed_id: str, reports: list[dict[str, Any]]) -> None:
     """Clear read/archived marks for a report whose updated_at changed since it was last seen."""
     versions_file = DATA_DIR / "versions.json"
     versions = _load_json(versions_file, {})
     if not isinstance(versions, dict):
         versions = {}
+    current = {report.get("key") for report in reports}
+    # Reports gone from this source would otherwise stay in versions.json forever.
+    versions = {k: v for k, v in versions.items() if not k.startswith(f"remote:{feed_id}:") or k in current}
     stale: set[str] = set()
     for report in reports:
         key, stamp = report.get("key"), report.get("updated_at") or ""
@@ -1079,7 +1096,7 @@ def _sync_source(feed: dict[str, str], prefs: dict[str, Any]) -> dict[str, Any]:
     _write_json(INDEX_DIR / f"{feed['id']}.json", {"reports": entries, "synced_at": now})
     try:
         with _LOCK:
-            _reset_stale_marks(entries)
+            _reset_stale_marks(feed["id"], entries)
     except OSError:
         pass
     return {"synced_at": now, "error": ""}
@@ -1157,6 +1174,26 @@ def _sync_all(only: str | None = None) -> None:
             _SYNC_RUNTIME["running"] = False
             _SYNC_RUNTIME["active"] = ""
             _NOTIFY_WAKE.set()
+
+
+_PENDING_SYNCS: set[str] = set()
+
+
+def _sync_one_soon(source_id: str) -> None:
+    """Sync one source in the background, at most one waiting request per source."""
+    with _LOCK:
+        if source_id in _PENDING_SYNCS:
+            return
+        _PENDING_SYNCS.add(source_id)
+
+    def run() -> None:
+        try:
+            _sync_all(source_id)
+        finally:
+            with _LOCK:
+                _PENDING_SYNCS.discard(source_id)
+
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _sync_loop() -> None:
@@ -1284,7 +1321,8 @@ def _note_for(report: dict[str, Any]) -> dict[str, Any]:
 
 def _sync_notes(origin: str) -> None:
     """One bell note per unread Inbox report, so the sidebar badge shows the unread count.
-    A note is acknowledged as soon as its report is read, archived, removed or hidden."""
+    A note is acknowledged as soon as its report is read, archived, removed or hidden.
+    A note that fails stays for the next pass and never holds up the others."""
     with _LOCK:
         state = _load_state()
         prefs = _load_prefs()
@@ -1299,7 +1337,8 @@ def _sync_notes(origin: str) -> None:
             _gateway_post(origin, "/api/notifications/own/ack", {"ts": ts})
         except HTTPError as exc:
             if exc.code != 404:  # 404: the note is already gone from the bell
-                raise
+                _log_once("ack", f"could not clear a badge note: HTTP {exc.code} {_http_error_text(exc)}")
+                continue
         del notes[key]
         _write_json(NOTES_FILE, notes)
     for report in unread:
@@ -1310,9 +1349,27 @@ def _sync_notes(origin: str) -> None:
         except HTTPError as exc:
             if exc.code == 429:  # the gateway's per-app rate limit; the rest go out on later passes
                 break
-            raise
+            _log_once("push", f"could not push a badge note: HTTP {exc.code} {_http_error_text(exc)}")
+            continue
         notes[report["key"]] = str(note.get("ts", "")) if isinstance(note, dict) else ""
         _write_json(NOTES_FILE, notes)
+
+
+_LOGGED: dict[str, str] = {}
+
+
+def _log_once(topic: str, message: str) -> None:
+    """Print a message unless it repeats the last one for this topic, so a lasting failure is logged once."""
+    if _LOGGED.get(topic) != message:
+        _LOGGED[topic] = message
+        print(message, flush=True)
+
+
+def _http_error_text(exc: HTTPError) -> str:
+    try:
+        return exc.read(300).decode("utf-8", errors="replace")
+    except OSError:
+        return ""
 
 
 def _notify_loop(origin: str) -> None:
@@ -1320,8 +1377,8 @@ def _notify_loop(origin: str) -> None:
         _NOTIFY_WAKE.clear()
         try:
             _sync_notes(origin)
-        except (OSError, ValueError):
-            pass
+        except Exception as exc:  # keep the badge thread alive; it retries on the next pass
+            _log_once("notes", f"badge notes pass failed: {type(exc).__name__}: {str(exc)[:300]}")
         _NOTIFY_WAKE.wait(NOTIFY_INTERVAL_SECS)
 
 
@@ -1421,10 +1478,13 @@ def _report_file(source_id: str, report_id: str) -> Path:
     entry = next((item for item in items or [] if isinstance(item, dict) and item.get("id") == report_id), None)
     ref = entry.get("file") if entry else None
     if not isinstance(ref, str) or not ref:
-        path = REMOTE_DIR / source_id / report_id / "current.html"
+        root = (REMOTE_DIR / source_id).resolve()
+        path = (root / report_id / "current.html").resolve()
+        if root not in path.parents:
+            raise FileNotFoundError(report_id)
     elif entry and entry.get("this_crew"):
-        path = Path(ref)
-        if path.suffix != ".html" or path.parent.resolve() not in _allowed_local_folders():
+        path = Path(ref).resolve()
+        if path.suffix != ".html" or path.parent not in _allowed_local_folders():
             raise FileNotFoundError(report_id)
     else:
         root = (REMOTE_DIR / source_id).resolve()
@@ -1556,7 +1616,7 @@ class Handler(BaseHTTPRequestHandler):
                 if source_id is None:
                     _SYNC_WAKE.set()
                 elif isinstance(source_id, str) and SLUG_RE.match(source_id):
-                    threading.Thread(target=_sync_all, args=(source_id,), daemon=True).start()
+                    _sync_one_soon(source_id)
                 else:
                     raise ValueError("invalid source")
                 self._json(200, {**_remote_reports(), "refreshing": True})

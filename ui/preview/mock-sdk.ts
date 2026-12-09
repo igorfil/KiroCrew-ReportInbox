@@ -163,10 +163,10 @@ function applyPrefs(body: Record<string, any>) {
 
 const workspaceReports = [
   {
-    key: 'remote:workspaces:ws.workspace-member-meeting-prep.2026-12-08-1430-portal26-aws',
-    id: 'ws.workspace-member-meeting-prep.2026-12-08-1430-portal26-aws',
+    key: 'remote:workspaces:ws.workspace-member-meeting-prep.2026-12-08-1430-acme-kickoff',
+    id: 'ws.workspace-member-meeting-prep.2026-12-08-1430-acme-kickoff',
     source_id: 'workspaces',
-    name: 'Portal26/AWS - 2026-12-08 14:30',
+    name: 'Acme kickoff - 2026-12-08 14:30',
     agent: 'meeting-prep',
     run: '',
     kind: 'html',
@@ -174,35 +174,35 @@ const workspaceReports = [
     this_crew: true,
     folder_key: '/Users/me/.kiro/crew/workspace-member-meeting-prep/reports',
     source_name: 'This crew',
-    summary: 'Meeting brief: attendees, open opportunities, last three conversations.',
+    summary: 'Meeting brief: attendees, agenda, last three conversations.',
     created_at: daysAgo(0.1),
     updated_at: daysAgo(0.1),
-    html: page('Portal26/AWS', 'Meeting brief from a workspace reports folder.'),
+    html: page('Acme kickoff', 'Meeting brief from a workspace reports folder.'),
   },
 ]
 
 const remoteReports = [
   {
-    key: 'remote:lab:territory-dashboard',
-    id: 'territory-dashboard',
+    key: 'remote:lab:team-dashboard',
+    id: 'team-dashboard',
     source_id: 'lab',
-    name: 'SA Territory Dashboard 2026-12-09',
-    agent: 'territory-publisher',
+    name: 'Team dashboard 2026-12-09',
+    agent: 'dashboard-publisher',
     run: 'chat',
     source_name: 'Remote crew',
-    description: 'Territory dashboard by Territory Publisher',
+    description: 'Team dashboard by Dashboard Publisher',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
-    html: '<!doctype html><html><body style="font-family:system-ui;padding:24px"><h1>SA Territory Dashboard</h1><div id="chart"></div><script>document.getElementById("chart").textContent = "chart"</script></body></html>',
+    html: '<!doctype html><html><body style="font-family:system-ui;padding:24px"><h1>Team dashboard</h1><div id="chart"></div><script>document.getElementById("chart").textContent = "chart"</script></body></html>',
   },
   {
-    key: 'remote:devspace:nightly-research',
+    key: 'remote:devbox:nightly-research',
     id: 'nightly-research',
-    source_id: 'devspace',
+    source_id: 'devbox',
     name: 'Nightly research digest',
     agent: 'Research Agent',
     run: 'cron',
-    source_name: 'DevSpace',
+    source_name: 'Devbox',
     description: 'Five papers summarized from the overnight run.',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
@@ -211,21 +211,21 @@ const remoteReports = [
 ]
 
 let state = {
-  read: ['security-findings', 'remote:lab:territory-dashboard'],
+  read: ['security-findings', 'remote:lab:team-dashboard'],
   archived: [] as string[],
   deleted: [] as string[],
-  updated: ['remote:lab:territory-dashboard'] as string[],
+  updated: ['remote:lab:team-dashboard'] as string[],
 }
 state.read = state.read.filter((key) => !state.updated.includes(key))
 type Feed = { id: string; name: string; url?: string; host?: string; path?: string; folder?: string; has_token?: boolean; artifacts?: boolean; instance?: string }
 let feeds: Feed[] = [
-  { id: 'devspace', name: 'DevSpace', host: 'devspace', path: '', has_token: false, artifacts: true },
+  { id: 'devbox', name: 'Devbox', host: 'devbox', path: '', has_token: false, artifacts: true },
   { id: 'lab', name: 'Remote crew', host: 'labbox', path: '', has_token: false, artifacts: true },
 ]
 const isCrew = (feed: Feed) => Boolean(feed.host) && !feed.folder
 // Kiro Crew's Remote Crews list, as GET /api/instances returns it.
 const instances = [
-  { id: 'devspace', name: 'DevSpace', ssh_host: 'devspace', connection_method: 'ssh', disabled: false, via_instance_id: '' },
+  { id: 'devbox', name: 'Devbox', ssh_host: 'devbox', connection_method: 'ssh', disabled: false, via_instance_id: '' },
   { id: 'lab', name: 'Remote crew', ssh_host: 'labbox', connection_method: 'ssh', disabled: false, via_instance_id: '' },
   { id: 'build-box', name: 'Build box', ssh_host: 'build-box', connection_method: 'ssh', disabled: false, via_instance_id: '' },
 ]
@@ -259,8 +259,8 @@ function remoteIndex() {
         path: '~/.kiro/crew/workspace-member-meeting-prep/reports',
         enabled: !prefs.off_folders.includes('/Users/me/.kiro/crew/workspace-member-meeting-prep/reports'),
       },
-      ...(feeds.some((feed) => feed.id === 'devspace')
-        ? [{ key: 'devspace:workspace-member-researcher', source_id: 'devspace', crew: 'DevSpace', agent: 'researcher', path: 'devspace: workspace-member-researcher/reports', enabled: !prefs.off_folders.includes('devspace:workspace-member-researcher') }]
+      ...(feeds.some((feed) => feed.id === 'devbox')
+        ? [{ key: 'devbox:workspace-member-researcher', source_id: 'devbox', crew: 'Devbox', agent: 'researcher', path: 'devbox: workspace-member-researcher/reports', enabled: !prefs.off_folders.includes('devbox:workspace-member-researcher') }]
         : []),
     ],
     sources: [{ id: 'workspaces', name: 'Workspace reports' }, ...feeds].map((feed) => ({
@@ -268,7 +268,7 @@ function remoteIndex() {
       synced_at: feed.id === 'lab' ? syncedAt / 1000 - 3600 : syncedAt / 1000,
       error: feed.id === 'lab' ? LAB_ERROR : '',
       count: reports.filter((report) => report.source_id === feed.id).length,
-      syncing: refreshing && feed.id === 'devspace',
+      syncing: refreshing && feed.id === 'devbox',
     })),
     fetched_at: syncedAt / 1000,
     refreshing,

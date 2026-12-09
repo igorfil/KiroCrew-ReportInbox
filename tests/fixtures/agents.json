@@ -30,6 +30,21 @@
     "agent": "Unknown agent"
   },
   {
+    "case": "skips-empty-agent-tag",
+    "artifact": {"tags": ["agent:", "agent:bob"]},
+    "agent": "bob"
+  },
+  {
+    "case": "long-name-is-cut-to-120",
+    "artifact": {"tags": ["agent:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+    "agent": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "case": "session-title-is-trimmed",
+    "artifact": {"session_title": "  Weekly digest  "},
+    "agent": "Weekly digest"
+  },
+  {
     "case": "nothing",
     "artifact": {},
     "agent": "Unknown agent"
