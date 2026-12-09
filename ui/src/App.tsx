@@ -1,16 +1,17 @@
 import { useAppApi } from '@kirocrew/app-sdk'
-import { Plus, RefreshCw, Settings, Trash2, X } from 'lucide-react'
+import { ChevronDown, Plus, RefreshCw, Settings, Trash2, X } from 'lucide-react'
 import {
   CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode,
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react'
 import {
   Artifact, Feed, InboxState, INBOX_TAG, RemoteReportRow, Report, Rule, RuleType,
-  applyAction, capitalize, crewHue, dateOf, describeRule, dropDuplicates, friendlyError, hiddenBy, isCrew,
+  applyAction, capitalize, crewHue, dateOf, describeRule, dropDuplicates, firstSeries, friendlyError, groupReports, hiddenBy, isCrew,
   keepDatesTogether, normalizeState, runLabel, seriesKey, seriesTitle, toLocalReport, toRemoteReport, usesScripts,
 } from './reports'
 
 type View = 'cards' | 'digest'
+type GroupBy = 'none' | 'day' | 'crew' | 'agent'
 type Filter = 'inbox' | 'unread' | 'archived' | 'removed' | 'hidden'
 type SourceStatus = { id: string; synced_at?: number | null; error?: string; count?: number; syncing?: boolean }
 type RemoteError = { id?: string; feed: string; error: string }
@@ -48,6 +49,16 @@ const WORKSPACES_ID = 'workspaces'
 const VIEW_KEY = 'report-inbox:view'
 const FIRST_OPEN_KEY = 'report-inbox:first-open'
 const KEPT_KEY = 'report-inbox:kept'
+const GROUP_KEY = 'report-inbox:group'
+const COLLAPSED_KEY = 'report-inbox:collapsed'
+const GROUP_OPTIONS: Array<{ value: GroupBy; label: string }> = [
+  { value: 'none', label: 'None' },
+  { value: 'day', label: 'Day' },
+  { value: 'crew', label: 'Crew' },
+  { value: 'agent', label: 'Agent' },
+]
+// Series (cards) a group shows in Cards view before "Show all".
+const GROUP_PREVIEW = 6
 const KIND_OPTIONS = [
   { kind: 'html', label: 'HTML pages' },
   { kind: 'dashboard', label: 'Dashboards' },
@@ -134,6 +145,15 @@ function initialView(): View {
   } catch {
     return 'cards'
   }
+}
+
+// Digest was always grouped by day, so it stays that way until a grouping is chosen.
+function initialGroupBy(): GroupBy {
+  try {
+    const saved = GROUP_OPTIONS.find((option) => option.value === localStorage.getItem(GROUP_KEY))
+    if (saved) return saved.value
+  } catch { /* browser storage is optional */ }
+  return initialView() === 'digest' ? 'day' : 'none'
 }
 
 
@@ -319,6 +339,9 @@ export default function ReportInbox() {
   const [feeds, setFeeds] = useState<Feed[]>([])
   const [state, setState] = useState<InboxState>(EMPTY_STATE)
   const [view, setView] = useState<View>(initialView)
+  const [groupBy, setGroupBy] = useState<GroupBy>(initialGroupBy)
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(readList(COLLAPSED_KEY)))
+  const [showAll, setShowAll] = useState<Set<string>>(() => new Set())
   const [filter, setFilter] = useState<Filter>('inbox')
   const [agent, setAgent] = useState('all')
   const [query, setQuery] = useState('')
@@ -457,6 +480,9 @@ export default function ReportInbox() {
     try { localStorage.setItem(VIEW_KEY, view) } catch { /* browser storage is optional */ }
   }, [view])
   useEffect(() => {
+    try { localStorage.setItem(GROUP_KEY, groupBy) } catch { /* browser storage is optional */ }
+  }, [groupBy])
+  useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(null), TOAST_MS)
     return () => window.clearTimeout(timer)
@@ -548,6 +574,34 @@ export default function ReportInbox() {
       .sort(([a], [b]) => pinned(b) - pinned(a))
       .flatMap(([key, items]) => (expanded.has(key) ? items : items.slice(0, 1)))
   }, [matches, view, filter, prefs.series, expanded])
+
+  const grouping: GroupBy = groupBy === 'crew' && crews.length < 2 ? 'none' : groupBy
+  const collapsedId = useCallback((key: string) => `${grouping}:${key}`, [grouping])
+
+  // Each group holds every matching report (for its counts and actions) and the cards it shows.
+  const groups = useMemo(() => {
+    const keyOf = (report: Report) =>
+      grouping === 'day' ? dayLabel(dateOf(report)) : grouping === 'crew' ? report.sourceName : grouping === 'agent' ? report.agent : ''
+    const bySeries = view === 'cards' && filter !== 'hidden' && filter !== 'removed'
+    const all = groupReports(matches, keyOf, { first: grouping === 'crew' ? 'This crew' : undefined, bySeries })
+    const groupOf = new Map(all.flatMap((group) => group.items.map((report) => [report.key, group.key] as const)))
+    const cards = new Map<string, Report[]>()
+    visible.forEach((report) => {
+      const key = groupOf.get(report.key) ?? ''
+      cards.set(key, [...(cards.get(key) || []), report])
+    })
+    return all.map((group) => {
+      const items = cards.get(group.key) || []
+      const series = new Set(items.map(seriesKey)).size
+      const isCollapsed = grouping !== 'none' && collapsed.has(collapsedId(group.key))
+      const limited = view === 'cards' && grouping !== 'none' && series > GROUP_PREVIEW && !showAll.has(group.key)
+      const shownItems = isCollapsed ? [] : limited ? firstSeries(items, GROUP_PREVIEW) : items
+      return { ...group, cards: shownItems, series, collapsed: isCollapsed, limited }
+    })
+  }, [matches, visible, grouping, view, filter, collapsed, collapsedId, showAll])
+
+  // The cards in the order they are on screen, for j/k and the reader's previous and next.
+  const ordered = useMemo(() => groups.flatMap((group) => group.cards), [groups])
 
   const selected = reports.find((report) => report.key === selectedKey) || null
   const kept = shown.filter((report) => !deleted.has(report.key))
@@ -760,9 +814,9 @@ export default function ReportInbox() {
   }, [showToast, updateState])
 
   const neighborOf = useCallback((report: Report, step: number): Report | null => {
-    const index = visible.findIndex((item) => item.key === report.key)
-    return index < 0 ? null : visible[index + step] || null
-  }, [visible])
+    const index = ordered.findIndex((item) => item.key === report.key)
+    return index < 0 ? null : ordered[index + step] || null
+  }, [ordered])
 
   const goTo = useCallback((report: Report | null) => {
     if (report) openReport(report)
@@ -778,11 +832,38 @@ export default function ReportInbox() {
     })
   }, [goTo, neighborOf, selectedKey, view])
 
-  const markAllRead = useCallback(() => {
-    const keys = visibleUnread.map((report) => report.key)
+  const markRead = useCallback((items: Report[]) => {
+    const keys = items.map((report) => report.key)
     void changeState('read', keys)
     showToast(`Marked ${keys.length} ${keys.length === 1 ? 'report' : 'reports'} read.`, () => void changeState('unread', keys))
-  }, [changeState, showToast, visibleUnread])
+  }, [changeState, showToast])
+
+  const markAllRead = useCallback(() => markRead(visibleUnread), [markRead, visibleUnread])
+
+  const archiveReports = useCallback((items: Report[]) => {
+    const keys = items.map((report) => report.key)
+    void changeState('archive', keys)
+    showToast(`Archived ${keys.length} ${keys.length === 1 ? 'report' : 'reports'}.`, () => void changeState('unarchive', keys))
+  }, [changeState, showToast])
+
+  const toggleGroup = useCallback((key: string) => {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(collapsedId(key))) next.delete(collapsedId(key))
+      else next.add(collapsedId(key))
+      writeList(COLLAPSED_KEY, Array.from(next))
+      return next
+    })
+  }, [collapsedId])
+
+  const toggleShowAll = useCallback((key: string) => {
+    setShowAll((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }, [])
 
   const archiveAllRead = useCallback(() => {
     const keys = visibleRead.map((report) => report.key)
@@ -924,17 +1005,6 @@ export default function ReportInbox() {
     setFilter('inbox')
   }, [])
 
-  const grouped = useMemo(() => {
-    const groups: Array<{ label: string; items: Report[] }> = []
-    for (const report of visible) {
-      const label = dayLabel(dateOf(report))
-      const last = groups[groups.length - 1]
-      if (last && last.label === label) last.items.push(report)
-      else groups.push({ label, items: [report] })
-    }
-    return groups
-  }, [visible])
-
   const openInBrowser = useCallback(async (report: Report) => {
     // The backend runs on this computer: it saves the report and opens it with the system browser.
     const body =
@@ -969,7 +1039,7 @@ export default function ReportInbox() {
     const onKey = (event: KeyboardEvent) => {
       if (showSources || event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return
       const inReader = view === 'cards' && Boolean(selected)
-      const current = selected || visible.find((report) => report.key === focusKey) || null
+      const current = selected || ordered.find((report) => report.key === focusKey) || null
       if (event.key === '?') {
         setShowShortcuts((value) => !value)
       } else if (event.key === 'Escape') {
@@ -984,10 +1054,10 @@ export default function ReportInbox() {
         const next = neighborOf(selected, event.key === 'j' ? 1 : -1)
         if (next) openReport(next)
       } else if (event.key === 'j' || event.key === 'k') {
-        if (visible.length === 0) return
-        const index = visible.findIndex((report) => report.key === focusKey)
-        const next = event.key === 'j' ? Math.min(index + 1, visible.length - 1) : Math.max(index - 1, 0)
-        focusReport(visible[next].key)
+        if (ordered.length === 0) return
+        const index = ordered.findIndex((report) => report.key === focusKey)
+        const next = event.key === 'j' ? Math.min(index + 1, ordered.length - 1) : Math.max(index - 1, 0)
+        focusReport(ordered[next].key)
       } else if (event.key === 'e' && current && filter !== 'removed') {
         thenAdvance(current, () => toggleArchive(current))
       } else if (event.key === 'u' && current) {
@@ -999,7 +1069,7 @@ export default function ReportInbox() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [backToInbox, filter, focusKey, menuKey, neighborOf, openReport, openReportKey, selected, showShortcuts, showSources, thenAdvance, toggleArchive, toggleRead, view, visible])
+  }, [backToInbox, filter, focusKey, menuKey, neighborOf, openReport, openReportKey, ordered, selected, showShortcuts, showSources, thenAdvance, toggleArchive, toggleRead, view])
 
   useEffect(() => {
     if (!menuKey) return
@@ -1112,6 +1182,35 @@ export default function ReportInbox() {
     </div>
   )
 
+  const groupHead = (group: (typeof groups)[number]) => {
+    if (grouping === 'none') return null
+    const live = filter !== 'hidden' && filter !== 'removed'
+    const unread = live ? group.items.filter((report) => !read.has(report.key)) : []
+    const canArchive = filter === 'inbox' || filter === 'unread'
+    return (
+      <div className="ri-group-head">
+        <h2 className="ri-group-title">
+          <button aria-expanded={!group.collapsed} onClick={() => toggleGroup(group.key)}>
+            <ChevronDown className="ri-group-chevron" size={16} strokeWidth={2} aria-hidden="true" />
+            {group.key}
+          </button>
+        </h2>
+        <span className="ri-muted">
+          {group.items.length} {group.items.length === 1 ? 'report' : 'reports'}
+          {unread.length > 0 && ` · ${unread.length} unread`}
+        </span>
+        <span className="ri-group-actions">
+          {unread.length > 0 && (
+            <button className="ri-link-button" aria-label={`Mark all read in ${group.key}`} onClick={() => markRead(unread)}>Mark all read</button>
+          )}
+          {canArchive && (
+            <button className="ri-link-button" aria-label={`Archive all in ${group.key}`} onClick={() => archiveReports(group.items)}>Archive all</button>
+          )}
+        </span>
+      </div>
+    )
+  }
+
   const errorBanner = error && (
     <div className="ri-banner" role="alert">
       <span>{error}</span>
@@ -1138,7 +1237,7 @@ export default function ReportInbox() {
   if (view === 'cards' && selected) {
     const previous = neighborOf(selected, -1)
     const next = neighborOf(selected, 1)
-    const position = visible.findIndex((item) => item.key === selected.key)
+    const position = ordered.findIndex((item) => item.key === selected.key)
     return (
       <div className="ri-root ri-reader">
         <style>{CSS}</style>
@@ -1146,7 +1245,7 @@ export default function ReportInbox() {
           <button className="ri-button" onClick={backToInbox}>← Back to inbox</button>
           <div className="ri-pager" role="group" aria-label="Move between reports">
             <button className="ri-button" disabled={!previous} onClick={() => previous && openReport(previous)} aria-label="Previous report" title="Previous (k)">‹</button>
-            {position >= 0 && <span className="ri-muted">{position + 1} of {visible.length}</span>}
+            {position >= 0 && <span className="ri-muted">{position + 1} of {ordered.length}</span>}
             <button className="ri-button" disabled={!next} onClick={() => next && openReport(next)} aria-label="Next report" title="Next (j)">›</button>
           </div>
           <div className="ri-reader-title">
@@ -1297,6 +1396,14 @@ export default function ReportInbox() {
             <button className={view === 'cards' ? 'active' : ''} aria-pressed={view === 'cards'} onClick={() => setView('cards')}>Cards</button>
             <button className={view === 'digest' ? 'active' : ''} aria-pressed={view === 'digest'} onClick={() => setView('digest')}>Digest</button>
           </div>
+          <label className="ri-group-by">
+            Group by
+            <select className="ri-select" value={grouping} onChange={(event) => setGroupBy(event.target.value as GroupBy)}>
+              {GROUP_OPTIONS.filter((option) => option.value !== 'crew' || crews.length > 1).map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
           <button
             ref={settingsButton}
             className="ri-button"
@@ -1608,56 +1715,68 @@ export default function ReportInbox() {
         )
       ) : view === 'cards' ? (
         <div className="ri-cards-layout">
-          <section className="ri-grid">
-            {visible.map((report, index) => {
-              const isRead = read.has(report.key)
-              const isUpdated = !isRead && updated.has(report.key)
-              const run = runLabel(report)
-              const summary = report.description || report.snippet
-              const key = seriesKey(report)
-              const lead = index === 0 || seriesKey(visible[index - 1]) !== key
-              const earlier = lead && filter !== 'hidden' && filter !== 'removed' ? (matchCount.get(key) || 1) - 1 : 0
-              const reason = hiddenReason.get(report.key)
-              return (
-                <article key={report.key} className={`ri-card${!lead && expanded.has(key) ? ' earlier' : ''}`}>
-                  <span className="ri-card-top">
-                    {chip(report)}
-                    <span className="ri-card-agent">{[report.agent, run].filter(Boolean).join(' · ')}</span>
-                    <span className="ri-card-when">{shortWhen(dateOf(report))}</span>
-                    {!deleted.has(report.key) && reportMenu(report)}
-                  </span>
-                  <button
-                    className={`ri-card-open${isRead ? '' : ' unread'}`}
-                    data-report-key={report.key}
-                    onFocus={() => setFocusKey(report.key)}
-                    onClick={() => openReport(report)}
-                  >
-                    {!isRead && <><span className="ri-dot" aria-hidden="true" /><span className="ri-sr-only">Unread: </span></>}
-                    {keepDatesTogether(report.name)}
-                    {isUpdated && <span className="ri-updated">Updated</span>}
-                  </button>
-                  {reason ? <span className="ri-card-reason">{reason}</span> : summary && <span className="ri-card-summary">{summary}</span>}
-                  {(earlier > 0 || (lead && prefs.series[key]?.pinned)) && (
-                    <span className="ri-card-foot">
-                      {earlier > 0 && (
-                        <button className="ri-link-button" aria-expanded={expanded.has(key)} onClick={() => toggleExpanded(key)}>
-                          {expanded.has(key) ? 'Hide earlier' : `${earlier} earlier`}
+          {groups.map((group) => (
+            <section key={group.key} className="ri-group" aria-label={grouping === 'none' ? undefined : group.key}>
+              {groupHead(group)}
+              {group.cards.length > 0 && (
+                <div className="ri-grid">
+                  {group.cards.map((report, index) => {
+                    const isRead = read.has(report.key)
+                    const isUpdated = !isRead && updated.has(report.key)
+                    const run = runLabel(report)
+                    const summary = report.description || report.snippet
+                    const key = seriesKey(report)
+                    const lead = index === 0 || seriesKey(group.cards[index - 1]) !== key
+                    const earlier = lead && filter !== 'hidden' && filter !== 'removed' ? (matchCount.get(key) || 1) - 1 : 0
+                    const reason = hiddenReason.get(report.key)
+                    return (
+                      <article key={report.key} className={`ri-card${!lead && expanded.has(key) ? ' earlier' : ''}`}>
+                        <span className="ri-card-top">
+                          {chip(report)}
+                          <span className="ri-card-agent">{[report.agent, run].filter(Boolean).join(' · ')}</span>
+                          <span className="ri-card-when">{shortWhen(dateOf(report))}</span>
+                          {!deleted.has(report.key) && reportMenu(report)}
+                        </span>
+                        <button
+                          className={`ri-card-open${isRead ? '' : ' unread'}`}
+                          data-report-key={report.key}
+                          onFocus={() => setFocusKey(report.key)}
+                          onClick={() => openReport(report)}
+                        >
+                          {!isRead && <><span className="ri-dot" aria-hidden="true" /><span className="ri-sr-only">Unread: </span></>}
+                          {keepDatesTogether(report.name)}
+                          {isUpdated && <span className="ri-updated">Updated</span>}
                         </button>
-                      )}
-                      {lead && prefs.series[key]?.pinned && <span className="ri-pinned">Pinned</span>}
-                    </span>
-                  )}
-                </article>
-              )
-            })}
-          </section>
+                        {reason ? <span className="ri-card-reason">{reason}</span> : summary && <span className="ri-card-summary">{summary}</span>}
+                        {(earlier > 0 || (lead && prefs.series[key]?.pinned)) && (
+                          <span className="ri-card-foot">
+                            {earlier > 0 && (
+                              <button className="ri-link-button" aria-expanded={expanded.has(key)} onClick={() => toggleExpanded(key)}>
+                                {expanded.has(key) ? 'Hide earlier' : `${earlier} earlier`}
+                              </button>
+                            )}
+                            {lead && prefs.series[key]?.pinned && <span className="ri-pinned">Pinned</span>}
+                          </span>
+                        )}
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+              {!group.collapsed && (group.limited || (showAll.has(group.key) && group.series > GROUP_PREVIEW)) && (
+                <button className="ri-link-button ri-group-more" onClick={() => toggleShowAll(group.key)}>
+                  {group.limited ? `Show all ${group.series}` : 'Show fewer'}
+                </button>
+              )}
+            </section>
+          ))}
         </div>
       ) : (
         <main className="ri-digest">
-          {grouped.map((group) => (
-            <section key={group.label}>
-              <h2 className="ri-day">{group.label}</h2>
-              {group.items.map((report) => {
+          {groups.map((group) => (
+            <section key={group.key} className="ri-group" aria-label={grouping === 'none' ? undefined : group.key}>
+              {groupHead(group)}
+              {group.cards.map((report) => {
                 const isOpen = openReportKey === report.key
                 return (
                   <details
@@ -1885,7 +2004,18 @@ const CSS = `
 .ri-shortcuts dd { margin:0; color:var(--muted); }
 .ri-shortcuts kbd { padding:1px 5px; border:1px solid var(--border); border-radius:4px; background:var(--bg); font:11px ui-monospace, monospace; }
 .ri-digest { max-width:820px; margin:0 auto; padding:26px 24px 40px; }
-.ri-day { margin:24px 0 10px; color:var(--muted); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.08em; }
+.ri-group + .ri-group { margin-top:22px; }
+.ri-group-head { position:sticky; top:0; z-index:3; display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; margin:0 0 12px; padding:8px 0; border-bottom:1px solid var(--border); background:var(--bg); }
+.ri-group-title { margin:0; font-size:14px; font-weight:600; }
+.ri-group-title button { display:inline-flex; align-items:center; gap:6px; margin-left:-6px; padding:4px 6px; border:0; border-radius:6px; background:transparent; color:var(--text); font:inherit; cursor:pointer; }
+.ri-group-title button:hover { background:color-mix(in srgb, var(--text) 6%, transparent); }
+.ri-group-chevron { flex:none; color:var(--muted); transition:transform .15s cubic-bezier(.2,0,0,1); }
+.ri-group-title button[aria-expanded="false"] .ri-group-chevron { transform:rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .ri-group-chevron { transition:none; } }
+.ri-group-actions { display:flex; gap:2px; margin-left:auto; }
+.ri-group-more { margin:10px 0 0 -6px; }
+.ri-group-by { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px; }
+.ri-group-by .ri-select { margin-left:0; font-size:14px; }
 .ri-digest-item { margin-bottom:10px; padding:18px 20px; border:1px solid var(--border); border-radius:12px; background:var(--card); }
 .ri-digest-item summary { cursor:pointer; list-style:none; border-radius:6px; }
 .ri-digest-item summary::-webkit-details-marker { display:none; }

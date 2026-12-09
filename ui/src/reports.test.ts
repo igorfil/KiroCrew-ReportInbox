@@ -4,7 +4,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   Artifact, InboxState, Report, Rule,
-  agentOf, applyAction, describeFeed, dropDuplicates, friendlyError, hiddenBy, isCrew, keepDatesTogether, normalizeState,
+  agentOf, applyAction, describeFeed, dropDuplicates, firstSeries, friendlyError, groupReports, hiddenBy, isCrew, keepDatesTogether, normalizeState,
   runLabel, seriesKey, seriesTitle, toLocalReport, toRemoteReport, usesScripts,
 } from './reports'
 
@@ -260,5 +260,66 @@ describe('keepDatesTogether', () => {
 
   it('keeps hyphens between words', () => {
     expect(keepDatesTogether('follow-up')).toBe('follow-up')
+  })
+})
+
+describe('groupReports', () => {
+  const byAgent = (r: Report) => r.agent
+  const keysOf = (groups: Array<{ key: string; items: Report[] }>) => groups.map((group) => [group.key, group.items.map((r) => r.key)])
+
+  it('puts reports with the same key in one group', () => {
+    const reports = [report({ key: 'a', agent: 'x' }), report({ key: 'b', agent: 'y', name: 'Other' }), report({ key: 'c', agent: 'x', name: 'Third' })]
+
+    expect(keysOf(groupReports(reports, byAgent))).toEqual([['x', ['a', 'c']], ['y', ['b']]])
+  })
+
+  it('orders groups by their newest report', () => {
+    const reports = [
+      report({ key: 'old', agent: 'x', updated_at: '2026-12-01T00:00:00Z' }),
+      report({ key: 'new', agent: 'y', updated_at: '2026-12-09T00:00:00Z' }),
+    ]
+
+    expect(groupReports(reports, byAgent).map((group) => group.key)).toEqual(['y', 'x'])
+  })
+
+  it('puts the first group ahead of newer ones', () => {
+    const reports = [
+      report({ key: 'remote', sourceName: 'Lab', updated_at: '2026-12-09T00:00:00Z' }),
+      report({ key: 'local', sourceName: 'This crew', updated_at: '2026-12-01T00:00:00Z' }),
+    ]
+
+    expect(groupReports(reports, (r) => r.sourceName, { first: 'This crew' }).map((group) => group.key)).toEqual(['This crew', 'Lab'])
+  })
+
+  it('keeps a series under its first report when grouping by series', () => {
+    const reports = [report({ key: 'today', updated_at: '2026-12-09T10:00:00Z' }), report({ key: 'yesterday', updated_at: '2026-12-08T10:00:00Z' })]
+    const byDay = (r: Report) => (r.updated_at || '').slice(0, 10)
+
+    expect(keysOf(groupReports(reports, byDay, { bySeries: true }))).toEqual([['2026-12-09', ['today', 'yesterday']]])
+  })
+
+  it('splits a series across groups when not grouping by series', () => {
+    const reports = [report({ key: 'today', updated_at: '2026-12-09T10:00:00Z' }), report({ key: 'yesterday', updated_at: '2026-12-08T10:00:00Z' })]
+    const byDay = (r: Report) => (r.updated_at || '').slice(0, 10)
+
+    expect(keysOf(groupReports(reports, byDay))).toEqual([['2026-12-09', ['today']], ['2026-12-08', ['yesterday']]])
+  })
+
+  it('returns no groups for no reports', () => {
+    expect(groupReports([], byAgent)).toEqual([])
+  })
+})
+
+describe('firstSeries', () => {
+  it('keeps every version of the first series', () => {
+    const reports = [report({ key: 'a1', name: 'A' }), report({ key: 'a2', name: 'A' }), report({ key: 'b1', name: 'B' })]
+
+    expect(firstSeries(reports, 1).map((r) => r.key)).toEqual(['a1', 'a2'])
+  })
+
+  it('returns every report when there are fewer series than the count', () => {
+    const reports = [report({ key: 'a', name: 'A' }), report({ key: 'b', name: 'B' })]
+
+    expect(firstSeries(reports, 5).map((r) => r.key)).toEqual(['a', 'b'])
   })
 })

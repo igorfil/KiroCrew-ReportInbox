@@ -210,6 +210,38 @@ export function keepDatesTogether(text: string): string {
   return text.replace(/(\d)-(?=\d)/g, '$1\u2011')
 }
 
+export type ReportGroup = { key: string; items: Report[] }
+
+// Newest group first, with `first` ahead of all. With `bySeries`, a report joins the group of the first report
+// in its series, so a card's earlier versions stay under it even when they fall on another day.
+export function groupReports(
+  reports: Report[],
+  keyOf: (report: Report) => string,
+  options: { first?: string; bySeries?: boolean } = {},
+): ReportGroup[] {
+  const anchors = new Map<string, string>()
+  const groups = new Map<string, Report[]>()
+  reports.forEach((report) => {
+    const series = seriesKey(report)
+    const anchor = options.bySeries ? anchors.get(series) : undefined
+    const key = anchor ?? keyOf(report)
+    if (!anchors.has(series)) anchors.set(series, key)
+    groups.set(key, [...(groups.get(key) || []), report])
+  })
+  const newest = (items: Report[]) => items.reduce((latest, report) => Math.max(latest, dateOf(report)?.getTime() || 0), 0)
+  return Array.from(groups, ([key, items]) => ({ key, items }))
+    .sort((a, b) => Number(b.key === options.first) - Number(a.key === options.first) || newest(b.items) - newest(a.items))
+}
+
+// Reports from the first `count` series, keeping every expanded version of each. Expects a series' reports next to each other.
+export function firstSeries(reports: Report[], count: number): Report[] {
+  const seen = new Set<string>()
+  return reports.filter((report) => {
+    seen.add(seriesKey(report))
+    return seen.size <= count
+  })
+}
+
 export function normalizeState(value: Partial<InboxState> | null | undefined): InboxState {
   return {
     read: Array.isArray(value?.read) ? value.read : [],
