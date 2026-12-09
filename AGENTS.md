@@ -238,7 +238,7 @@ Install it only on the crew where you read reports. Remote crews need nothing in
 
 ## Known gaps / TODO
 
-- The SSH pull has not succeeded end to end yet. It stopped on host-key verification for the remote host.
+- SSH pulls work end to end with a crew from Kiro Crew's Remote Crews list (artifact folder auto-detected).
   App backends run in Kiro Crew's sandbox, and the strict tier hides `~/.ssh` keys (it keeps `known_hosts`).
   Check the sandbox tier when SSH fails.
 - The backend reads `<data home>/artifacts/` and `workspace-*/reports/` from disk (duplicate titles,

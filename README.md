@@ -29,7 +29,8 @@ gathers them into one list, tells you what's new, and lets you get rid of what y
 
 ## Features
 
-- **Two layouts.** A card grid with a full reader, or a daily digest grouped by day.
+- **Two layouts.** A card grid with a full reader, or a digest you read top to bottom.
+- **Group by day, crew or agent.** Collapse a group, or mark it all read or archived in one click.
 - **Every crew in one list.** Reports from this crew and from remote crews over SSH, each labeled with where it came from.
 - **Triage like email.** Read / unread, archive, delete, bulk "mark all read", keyboard shortcuts (press `?`).
 - **Less noise.** Hide by agent, title, crew or kind. For recurring reports, keep only the latest run or pin a series to the top.
@@ -59,14 +60,12 @@ flowchart LR
   subgraph remote["Remote crews"]
     R["Artifacts and workspace folders"]
   end
-  F["HTTPS feed (optional)"]
   B["Report Inbox backend<br/>(loopback only)"]
   U["Report Inbox page"]
 
   A -- artifacts API --> U
   W --> B
   R -- "rsync over SSH, every minute" --> B
-  F -- HTTPS --> B
   B --> U
 ```
 
@@ -75,22 +74,24 @@ flowchart LR
   `workspace-*/reports/` folders are picked up too.
 - **Remote crews over SSH.** Crews in Kiro Crew's Remote Crews list that connect over SSH are added
   automatically. Nothing is installed on the remote, and reports you've hidden are never copied.
-  The remote's artifact folder is detected; set a path only if detection fails.
-- **Folders.** Add any folder of `*.html` files, on this computer or on an SSH host, under **Settings → Sources**.
-- **HTTPS feeds** for hosts without SSH: a JSON file written with `scripts/publish_feed.py`
-  (format in [`AGENTS.md`](AGENTS.md)).
+  The remote's artifact folder is found automatically.
+- **Folders.** Add any folder of `*.html` files, on this computer or on an SSH host, under **Settings → Add source**.
+
+## Requirements
+
+- Kiro Crew with Apps, on macOS or Linux (Windows is not supported).
+- For remote crews: `ssh` and `rsync` on the computer running Kiro Crew, and SSH access to each remote crew's host.
 
 ## Install
 
 From your own terminal (an agent shell can't install apps):
 
 ```bash
-git clone <this repo> report-inbox
-kirocrew app install ./report-inbox
+kirocrew app install https://github.com/igorfil/KiroCrew-ReportInbox
 kirocrew app enable report-inbox
 ```
 
-Or add the folder under **Apps → Discover → Manage app sources**. The first enable asks you to trust the app.
+Or clone the repo and add the folder under **Apps → Discover → Manage app sources**. The first enable asks you to trust the app.
 After an update that asks for new permissions, open the app's details page and click
 **Approve new permissions**; until then the sidebar badge can't clear reports you've read.
 
@@ -102,6 +103,18 @@ config says otherwise for a host, trust it once before its first sync:
 ```bash
 ssh <host> true
 ```
+
+If a remote crew shows an error under **Settings → Sources**, run that command for its host, then click **Retry**.
+If it still fails, check your Kiro Crew sandbox settings: the strictest sandbox tier hides `~/.ssh` keys from app backends.
+
+## Your first report
+
+Open a chat with the bundled **report-publisher** agent and ask for a report, for example:
+
+> Write a report on what changed in this repo this week.
+
+It writes a self-contained HTML page and saves it as an artifact, and the report shows up in Report Inbox
+within 30 seconds. Any of your own agents can publish the same way.
 
 ## Publishing a report
 
@@ -120,13 +133,6 @@ artifact_save(
 Runs with the same name (dates ignored) from the same agent form a series, so "keep only the latest" works
 without any setup. Keep reports self-contained: inline styles and SVG charts, no scripts.
 
-For an HTTPS feed instead of SSH:
-
-```bash
-python3 scripts/publish_feed.py --feed-dir /path/to/feed --id daily-2026-12-03 \
-  --title "Daily summary" --agent "Reviewer" --html-file report.html
-```
-
 ## Privacy and security
 
 - The backend listens on `127.0.0.1` only. Every request except the health check must be signed by the Kiro Crew gateway.
@@ -138,18 +144,21 @@ python3 scripts/publish_feed.py --feed-dir /path/to/feed --id daily-2026-12-03 \
 
 ## Development
 
+Needs Node 22, Python 3 and [uv](https://docs.astral.sh/uv/). From the repo root:
+
 ```bash
-cd ui && npm install --legacy-peer-deps && npm run build   # commit ui/dist/index.mjs
-cd ui && npm test                                          # UI helpers
-cd ui && npm run typecheck                                 # needs ui/src/kirocrew-app-sdk.d.ts, see AGENTS.md
-uv run --project tests pytest tests                        # backend, from the repo root
+npm --prefix ui install --legacy-peer-deps
+npm --prefix ui run build                # commit ui/dist/index.mjs
+npm --prefix ui test                     # UI helpers
+npm --prefix ui run typecheck            # needs ui/src/kirocrew-app-sdk.d.ts, see AGENTS.md
+uv run --project tests pytest tests      # backend
 ```
 
 `@kirocrew/app-sdk`, React and lucide-react come from the dashboard at runtime and stay external in the
 bundle. To try the page without Kiro Crew, build the preview with sample data:
 
 ```bash
-cd ui && npx vite build --config preview/vite.config.ts
+(cd ui && npx vite build --config preview/vite.config.ts)
 python3 -m http.server 5180 --bind 127.0.0.1 --directory ui/preview/dist
 # open http://127.0.0.1:5180/ (add ?demo for the clean state used in the screenshots)
 ```

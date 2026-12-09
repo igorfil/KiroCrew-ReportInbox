@@ -10,12 +10,13 @@ const PAGE = 'http://127.0.0.1:5180/?demo'
 const ASSETS = path.resolve(import.meta.dirname, '../../assets')
 const click = (selector) => `document.querySelector(${JSON.stringify(selector)}).click()`
 const clickText = (text) => `[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(text)})).click()`
+const groupBy = (value) => `(() => { const s = document.querySelector('.ri-group-by select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(value)}); s.dispatchEvent(new Event('change', { bubbles: true })) })()`
 
 const SHOTS = [
   { file: 'screenshot-cards-light.png', scheme: 'light' },
   { file: 'screenshot-cards-dark.png', scheme: 'dark' },
   { file: 'screenshot-reader.png', scheme: 'dark', step: click('[data-report-key="weekly-cost-report"]') },
-  { file: 'screenshot-digest.png', scheme: 'light', step: clickText('Digest') },
+  { file: 'screenshot-digest.png', scheme: 'light', step: `${clickText('Digest')}; ${groupBy('day')}` },
   { file: 'screenshot-menu.png', scheme: 'light', step: click('[data-menu-for="weekly-cost-report"]') },
   { file: 'screenshot-settings.png', scheme: 'light', step: clickText('Settings') },
 ]

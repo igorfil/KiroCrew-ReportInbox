@@ -2,7 +2,7 @@
   "name": "report-inbox",
   "version": "0.5.0",
   "displayName": "Report Inbox",
-  "description": "A central inbox for HTML reports published by your agents. Switch between a card grid and a daily digest, track unread reports, and archive the ones you have handled.",
+  "description": "A central inbox for HTML reports published by your agents. Read them as cards or a digest, grouped by day, crew or agent, track unread reports, and archive the ones you have handled.",
   "author": "igorfil",
   "iconPath": "assets/icon.png",
   "agents": [
