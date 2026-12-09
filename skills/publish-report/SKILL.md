@@ -4,25 +4,7 @@ description: Publish an HTML report to the Report Inbox app. Use when a user ask
 
 # Publish a report to Report Inbox
 
-Report Inbox shows local HTML artifacts and remote feed reports. Pick the path that matches where you run.
-
-## Local agent
-
-Save the report as an artifact with the `report-inbox` tag. The app polls for it and adds it to the inbox.
-
-1. Build a complete, self-contained HTML document.
-2. Do not include JavaScript, forms, or external resources.
-3. Save it with `artifact_save`:
-   - `name`: a short, specific report title
-   - `kind`: `html`
-   - `content`: the full HTML document
-   - `description`: one sentence summarizing the findings
-   - `tags`: `["report-inbox", "agent:<your-agent-name>"]`
-   - `folder`: `Reports` (optional)
-4. Tell the user the report title and artifact slug.
-
-Tags allow only letters, digits, `_`, `:`, `.` and `-`. No spaces. Write the agent name with
-hyphens: `agent:CR-Reviewer`, not `agent:CR Reviewer`. A tag with a space makes `artifact_save` fail.
+Report Inbox shows every HTML artifact, so publishing a report is just saving HTML:
 
 ```text
 artifact_save(
@@ -30,29 +12,41 @@ artifact_save(
   kind="html",
   content="<!doctype html><html><body>...</body></html>",
   description="12 reviews checked; two need attention.",
-  tags=["report-inbox", "agent:CR-Reviewer"],
-  folder="Reports",
 )
 ```
 
-### Recurring reports
+That's all that's required. The user hides what they don't want from inside the app.
 
-`artifact_save` always creates a new artifact. Saving the same name again gives a new slug
-(`daily-cr-summary-2`), so it shows as a separate inbox item.
+## Optional extras
 
-To keep one stable entry that you refresh each run:
+- `description`: one sentence shown on the card. Without it the app uses the first paragraph.
+- `tags`:
+  - `agent:<your-agent-name>` sets the agent name shown on the card. Without it the app uses the session title.
+  - `report-inbox` makes the report always show, even if its kind is turned off in the app.
 
-1. Pick a fixed slug, such as `daily-cr-summary`.
-2. Call `artifact_get(slug="daily-cr-summary")`.
-3. If it exists, call `artifact_update(slug="daily-cr-summary", content=..., description=...)`.
-4. If it does not exist, call `artifact_save(..., slug="daily-cr-summary")`.
+  Tags allow only letters, digits, `_`, `:`, `.` and `-`. Write `agent:CR-Reviewer`, not
+  `agent:CR Reviewer`; a tag with a space makes `artifact_save` fail.
 
-When each run should be its own inbox item, call `artifact_save` without a slug and give each
-run a distinct name, such as one that includes the date.
+## Making it readable in the app
 
-## Remote agent
+The app shows reports in a locked-down frame: scripts don't run there. Keep reports
+self-contained so they read well without opening a browser:
 
-Publish to the shared feed configured in Report Inbox. If the app's `scripts/publish_feed.py` is available, run it with the report HTML file:
+- Put styles in a `<style>` block.
+- Draw charts with inline SVG or CSS, not a JavaScript library.
+- Embed images as `data:` URLs instead of linking files.
+
+Reports that need scripts still work through the app's "Open in browser" button.
+
+## Recurring reports
+
+Save each run as a new artifact with a dated name, such as "Weekly report — Dec 1–7, 2026".
+The app groups runs with the same name (dates ignored) and agent into one series.
+
+## Remote agent without SSH access
+
+If the inbox reads this crew over SSH, nothing extra is needed. For an HTTPS feed instead, run
+the app's `scripts/publish_feed.py` with the report HTML file:
 
 ```bash
 python3 scripts/publish_feed.py \
@@ -64,4 +58,4 @@ python3 scripts/publish_feed.py \
   --html-file report.html
 ```
 
-Then sync the feed directory to the HTTPS location configured in the app. Keep the `id` stable when updating the same report. Use a new `id` when each run should appear as a separate inbox item.
+Then sync the feed directory to the HTTPS location configured in the app.

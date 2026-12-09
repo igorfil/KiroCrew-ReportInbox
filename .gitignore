@@ -2,3 +2,6 @@ __pycache__/
 ui/preview/dist/
 *.log
 .DS_Store
+.venv/
+.pytest_cache/
+.hypothesis/

@@ -1,0 +1,37 @@
+[
+  {
+    "case": "agent-tag",
+    "artifact": {"tags": ["daily", "agent:CR-Reviewer"], "session_key": "member-other", "session_title": "Chat"},
+    "agent": "CR-Reviewer"
+  },
+  {
+    "case": "member-session",
+    "artifact": {"tags": [], "session_key": "member-meeting-prep.memory-member-meeting-prep", "session_title": "Chat"},
+    "agent": "meeting-prep"
+  },
+  {
+    "case": "session-title",
+    "artifact": {"tags": ["report-inbox"], "session_key": "chat-123", "session_title": "Weekly digest"},
+    "agent": "Weekly digest"
+  },
+  {
+    "case": "deleted-session-falls-back-to-topic-tag",
+    "artifact": {"tags": ["report-inbox", "weekly", "meeting-prep"], "session_title": "(deleted session)"},
+    "agent": "meeting-prep"
+  },
+  {
+    "case": "only-generic-tags",
+    "artifact": {"tags": ["report-inbox", "daily", "summary"]},
+    "agent": "Unknown agent"
+  },
+  {
+    "case": "empty-agent-tag",
+    "artifact": {"tags": ["agent:"]},
+    "agent": "Unknown agent"
+  },
+  {
+    "case": "nothing",
+    "artifact": {},
+    "agent": "Unknown agent"
+  }
+]

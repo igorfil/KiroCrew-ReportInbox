@@ -1,6 +1,6 @@
 {
   "name": "report-inbox",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "Report Inbox",
   "description": "A central inbox for HTML reports published by your agents. Switch between a card grid and a daily digest, track unread reports, and archive the ones you have handled.",
   "author": "igorfil",
@@ -19,9 +19,21 @@
   "permissions": {
     "api": [
       "/api/artifacts",
-      "/apps/report-inbox/api"
+      "/apps/report-inbox/api",
+      "/api/notifications/own",
+      "=/api/instances"
     ],
     "network": true
+  },
+  "notifications": {
+    "channels": [
+      {
+        "id": "new-report",
+        "name": "New reports",
+        "icon": "Inbox",
+        "defaultPriority": "default"
+      }
+    ]
   },
   "backend": {
     "entryPoint": "backend/server.py",
@@ -34,7 +46,7 @@
       {
         "route": "/apps/report-inbox",
         "label": "Report Inbox",
-        "icon": "Package"
+        "icon": "Inbox"
       }
     ]
   }
