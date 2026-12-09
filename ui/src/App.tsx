@@ -46,7 +46,6 @@ type Place = { key: string; crew: string; crewNote: string; location: string; pa
 const API = '/apps/report-inbox/api'
 const WORKSPACES_ID = 'workspaces'
 const VIEW_KEY = 'report-inbox:view'
-const SEEN_KEY = 'report-inbox:seen'
 const FIRST_OPEN_KEY = 'report-inbox:first-open'
 const KEPT_KEY = 'report-inbox:kept'
 const KIND_OPTIONS = [
@@ -550,41 +549,10 @@ export default function ReportInbox() {
   const visibleUnread = filter === 'hidden' ? [] : matches.filter((report) => !read.has(report.key))
   const visibleRead = matches.filter((report) => read.has(report.key))
 
-  const [notifyPermission, setNotifyPermission] = useState<string>(
-    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
-  )
-
   // Unread count in the browser tab title.
   useEffect(() => {
     document.title = unreadCount > 0 ? `(${unreadCount}) Report Inbox` : 'Report Inbox'
   }, [unreadCount])
-
-  // Desktop notification for unread reports that were not there on the last check.
-  useEffect(() => {
-    if (loading) return
-    let seen: string[] | null = null
-    try {
-      const raw = localStorage.getItem(SEEN_KEY)
-      seen = raw ? (JSON.parse(raw) as string[]) : null
-    } catch { seen = null }
-    const fresh = seen
-      ? shown.filter(
-          (r) => !seen!.includes(r.key) && !deleted.has(r.key) && !archived.has(r.key) && !read.has(r.key),
-        )
-      : []
-    if (fresh.length > 0 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification(
-        fresh.length === 1 ? `New report: ${fresh[0].name}` : `${fresh.length} new reports`,
-        { body: fresh.slice(0, 3).map((r) => r.agent).join(', ') },
-      )
-    }
-    try { localStorage.setItem(SEEN_KEY, JSON.stringify(reports.map((r) => r.key))) } catch { /* optional */ }
-  }, [reports, shown, loading, deleted, archived, read])
-
-  const enableNotifications = useCallback(async () => {
-    if (typeof Notification === 'undefined') return
-    setNotifyPermission(await Notification.requestPermission())
-  }, [])
 
   const showToast = useCallback((message: string, undo?: () => void) => {
     setToast({ id: Date.now(), message, undo })
@@ -1510,22 +1478,6 @@ export default function ReportInbox() {
               </label>
               <p className="ri-helper">Runs while Report Inbox is open. Manually unarchived reports stay.</p>
             </div>
-
-            {notifyPermission !== 'unsupported' && (
-              <>
-                <h3 className="ri-sources-heading">Desktop notifications</h3>
-                <div className="ri-notify-row">
-                  <span>Notify me about new reports while this page is open.</span>
-                  {notifyPermission === 'default' ? (
-                    <button className="ri-button" onClick={() => void enableNotifications()}>Turn on</button>
-                  ) : (
-                    <span className="ri-muted">
-                      {notifyPermission === 'granted' ? 'On — manage in browser site permissions' : 'Blocked — allow in browser site permissions'}
-                    </span>
-                  )}
-                </div>
-              </>
-            )}
           </section>
         </SettingsDialog>
       )}
@@ -1821,8 +1773,6 @@ const CSS = `
 .ri-check-row { display:flex; align-items:flex-start; gap:8px; }
 .ri-check-row input { margin:4px 0 0; }
 .ri-helper { margin:2px 0 0 21px; color:var(--muted); font-size:12px; }
-.ri-notify-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 12px; }
-.ri-notify-row .ri-muted { font-size:12px; }
 .ri-feed-form-head { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .ri-field { display:flex; flex-direction:column; gap:4px; min-width:0; font-size:12px; color:var(--muted); }
 .ri-field input, .ri-field select { min-width:0; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; font-size:14px; }
