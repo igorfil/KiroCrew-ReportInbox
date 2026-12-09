@@ -975,7 +975,7 @@ export default function ReportInbox() {
       } else if (event.key === 'Escape') {
         if (menuKey) {
           setMenuKey('')
-          document.querySelector<HTMLButtonElement>(`[data-menu-for="${CSS.escape(menuKey)}"]`)?.focus()
+          document.querySelector<HTMLButtonElement>(`[data-menu-for="${window.CSS.escape(menuKey)}"]`)?.focus()
         } else if (showShortcuts) setShowShortcuts(false)
         else if (inReader) backToInbox()
         else if (openReportKey) setOpenReportKey('')

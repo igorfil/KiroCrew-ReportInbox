@@ -25,7 +25,6 @@ The choice is stored in browser `localStorage` (`report-inbox:view`).
 | `skills/publish-report/SKILL.md` | Tells agents how to publish a report. |
 | `agents/report-publisher.json` | Agent that writes and publishes reports. |
 | `scripts/publish_feed.py` | Legacy helper for HTTPS JSON feeds. See "Remote sources". |
-| `agents/sample-agent.json`, `skills/sample-skill/` | Scaffold leftovers, not referenced by `app.json`. Safe to delete. |
 
 ## How reports flow
 
@@ -202,6 +201,10 @@ python3 -m py_compile backend/server.py scripts/publish_feed.py
 uv run --project tests pytest tests   # backend, from the repo root
 cd ui && npm test                     # UI helpers (vitest)
 
+# Type check: needs the SDK types from a running gateway first (not committed)
+curl -o ui/src/kirocrew-app-sdk.d.ts http://localhost:5476/vendor/kirocrew-app-sdk.d.ts
+cd ui && npm run typecheck
+
 # Preview with sample data (no install needed)
 cd ui && npx vite build --config preview/vite.config.ts
 python3 -m http.server 5180 --bind 127.0.0.1 --directory ui/preview/dist
@@ -242,7 +245,6 @@ Install it only on the crew where you read reports. Remote crews need nothing in
 - `app.json` has no `platform` block (so the store says "not on Windows") and no `minKiroCrewVersion`.
   `ui.pages[].icon` is ignored for apps that are not built in.
 - The page polls every 30 s even when hidden. It could pause while `useAppInfo().active === false`.
-- README still describes the URL-feed path as the main one. Update it to lead with SSH.
 - Add screenshots, and check that `assets/icon.png` is opaque (the publishing guide asks for that) before listing in the App Store.
 
 ## Publishing

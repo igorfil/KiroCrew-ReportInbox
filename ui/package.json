@@ -5,21 +5,26 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "vitest run"
-  },
-  "dependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.2.0",
     "fast-check": "^3.23.2",
     "lucide-react": "^1.89.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "typescript": "^7.0.2",
     "vite": "^5.0.0",
     "vitest": "^2.1.9"
   },
   "peerDependencies": {
     "@kirocrew/app-sdk": "*",
-    "lucide-react": "*"
+    "lucide-react": "*",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
   }
 }

@@ -2,8 +2,8 @@ import { jsxs as s, jsx as t, Fragment as xe } from "react/jsx-runtime";
 import { useAppApi as fi } from "@kirocrew/app-sdk";
 import { Settings as st, Trash2 as ot, Plus as dt, RefreshCw as ct, X as lt } from "lucide-react";
 import { useState as u, useRef as W, useCallback as m, useEffect as P, useMemo as L } from "react";
-const Ue = "report-inbox", Ne = "[ \\t\\n\\r\\f\\v]", si = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?", oi = "(?:st|nd|rd|th)?", pt = [
-  new RegExp(`\\b${si}${Ne}*\\d{1,2}${oi}(?:${Ne}*[-–—]${Ne}*(?:${si}${Ne}*)?\\d{1,2}${oi})?(?:,?${Ne}*\\d{4})?`, "gi"),
+const Ue = "report-inbox", Ne = "[ \\t\\n\\r\\f\\v]", ai = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?", si = "(?:st|nd|rd|th)?", pt = [
+  new RegExp(`\\b${ai}${Ne}*\\d{1,2}${si}(?:${Ne}*[-–—]${Ne}*(?:${ai}${Ne}*)?\\d{1,2}${si})?(?:,?${Ne}*\\d{4})?`, "gi"),
   /\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/g,
   /\d+/g
 ];
@@ -16,7 +16,7 @@ function te(r) {
 function ut(r, d) {
   return d === "agent" ? r.agent : d === "crew" ? r.sourceName : d === "kind" ? r.kind : je(r.name);
 }
-function di(r, d) {
+function oi(r, d) {
   return r.find((l) => l.enabled && ut(d, l.type) === l.value) || null;
 }
 function or(r) {
@@ -96,7 +96,7 @@ function pe(r) {
 function wt(r) {
   return r.replace(/(\d)-(?=\d)/g, "$1‑");
 }
-function ci(r) {
+function di(r) {
   return {
     read: Array.isArray(r == null ? void 0 : r.read) ? r.read : [],
     archived: Array.isArray(r == null ? void 0 : r.archived) ? r.archived : [],
@@ -149,7 +149,7 @@ const St = [
   [/feed is too large/i, () => "The feed is larger than 8 MB."],
   [/feed has no reports list|expecting value|json/i, () => "The feed isn't in the expected format."]
 ];
-function li(r, d) {
+function ci(r, d) {
   const l = Nt(d), b = St.find(([h]) => h.test(r));
   return b ? b[1](l) : `Couldn't sync ${l}.`;
 }
@@ -162,7 +162,7 @@ function cr(r) {
 function xi(r) {
   return Array.from(r).reduce((d, l) => (d * 31 + l.charCodeAt(0)) % 360, 7);
 }
-const H = "/apps/report-inbox/api", Pe = "workspaces", bi = "report-inbox:view", mr = "report-inbox:first-open", lr = "report-inbox:kept", pi = [
+const H = "/apps/report-inbox/api", Pe = "workspaces", bi = "report-inbox:view", hr = "report-inbox:first-open", lr = "report-inbox:kept", li = [
   { kind: "html", label: "HTML pages" },
   { kind: "dashboard", label: "Dashboards" },
   { kind: "widget", label: "Widgets" }
@@ -176,7 +176,7 @@ const H = "/apps/report-inbox/api", Pe = "workspaces", bi = "report-inbox:view",
   archive_superseded: !1,
   auto_folders: !0,
   local_artifacts: !0
-}, At = 5e3, ui = { inbox: "Inbox", unread: "Unread", archived: "Archived", removed: "Removed", hidden: "Hidden" }, Tt = { agent: "Agent", title: "Title", crew: "Crew", kind: "Type" }, hi = [222, 142, 24, 280, 340, 190, 45, 0];
+}, At = 5e3, pi = { inbox: "Inbox", unread: "Unread", archived: "Archived", removed: "Removed", hidden: "Hidden" }, Tt = { agent: "Agent", title: "Title", crew: "Crew", kind: "Type" }, ui = [222, 142, 24, 280, 340, 190, 45, 0];
 function Me(r) {
   try {
     const d = JSON.parse(localStorage.getItem(r) || "[]");
@@ -192,9 +192,9 @@ function yi(r, d) {
   }
 }
 function _t(r) {
-  const d = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), l = Me(mr);
+  const d = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), l = Me(hr);
   l.some((b) => b.startsWith(`${d}
-`)) || yi(mr, [...l, `${d}
+`)) || yi(hr, [...l, `${d}
 ${te(r)}`]);
 }
 function vi(r) {
@@ -206,17 +206,17 @@ function vi(r) {
     year: r.getFullYear() === d.getFullYear() ? void 0 : "numeric"
   });
 }
-function gr(r) {
+function mr(r) {
   return r ? r.toLocaleTimeString(void 0, { hour: "numeric", minute: "2-digit" }) : "";
 }
 function ur(r, d) {
   const l = Math.floor((d - r) / 6e4);
-  return l < 1 ? "just now" : l < 60 ? `${l} min ago` : `at ${gr(new Date(r))}`;
+  return l < 1 ? "just now" : l < 60 ? `${l} min ago` : `at ${mr(new Date(r))}`;
 }
 function Rt(r) {
   if (!r) return "";
   const d = vi(r);
-  return d === "Today" ? gr(r) : d === "Yesterday" ? d : r.toLocaleDateString(void 0, { month: "short", day: "numeric" });
+  return d === "Today" ? mr(r) : d === "Yesterday" ? d : r.toLocaleDateString(void 0, { month: "short", day: "numeric" });
 }
 function Et() {
   try {
@@ -225,7 +225,7 @@ function Et() {
     return "cards";
   }
 }
-function mi(r) {
+function hi(r) {
   var d;
   (d = document.querySelector(`[data-report-key="${window.CSS.escape(r)}"]`)) == null || d.focus();
 }
@@ -317,7 +317,7 @@ function Pt({ title: r, html: d }) {
     }
   );
 }
-function gi({ report: r, onOpenInBrowser: d, hiddenNote: l }) {
+function mi({ report: r, onOpenInBrowser: d, hiddenNote: l }) {
   const b = fi(), [h, v] = u(""), [_, U] = u(""), $ = r.source === "remote" ? `${H}/remote-reports/${encodeURIComponent(r.remoteSource || "")}/${encodeURIComponent(r.remoteId || "")}` : `/api/artifacts/${encodeURIComponent(r.slug || r.key)}`;
   return P(() => {
     let T = !0;
@@ -340,15 +340,15 @@ function gi({ report: r, onOpenInBrowser: d, hiddenNote: l }) {
   ] });
 }
 function Kt() {
-  var ai;
-  const r = fi(), [d, l] = u([]), [b, h] = u([]), [v, _] = u([]), [U, $] = u([]), [T, ne] = u(null), [q, ue] = u(!1), [R, he] = u([]), [Y, Se] = u(Ct), [D, fr] = u(Et), [x, xr] = u("inbox"), [j, br] = u("all"), [Q, yr] = u(""), [G, $e] = u(""), [be, Ce] = u(""), [Be, vr] = u(""), [ae, wr] = u(!1), [wi, ki] = u(null), kr = W(null), Nr = W(null), [Sr, Ni] = u("local"), [$r, Si] = u("artifacts"), [$i, Cr] = u(""), [Ke, Ar] = u(""), [He, Ci] = u([]), [We, Tr] = u(!1), [Ai, _r] = u(!1), Rr = W(null), Er = W(null), [Z, Ti] = u(!0), [_i, zr] = u(!1), [Ri, Ei] = u(0), [zi, Lr] = u(!1), [qe, Ir] = u(null), [Ye, Li] = u(() => Date.now()), [Ii, Or] = u(""), [X, Je] = u(null), [Ae, ye] = u(!1), [g, Fr] = u(pr), [me, Te] = u(""), [ve, Oi] = u(() => /* @__PURE__ */ new Set()), [Dr, M] = u(""), _e = W(null), Re = W(null), Pr = W(Y);
-  Pr.current = Y;
+  var ni;
+  const r = fi(), [d, l] = u([]), [b, h] = u([]), [v, _] = u([]), [U, $] = u([]), [T, ne] = u(null), [q, ue] = u(!1), [R, he] = u([]), [Y, Se] = u(Ct), [D, gr] = u(Et), [x, fr] = u("inbox"), [j, xr] = u("all"), [Q, br] = u(""), [G, $e] = u(""), [be, Ce] = u(""), [Be, yr] = u(""), [ae, vr] = u(!1), [wi, ki] = u(null), wr = W(null), kr = W(null), [Nr, Ni] = u("local"), [Sr, Si] = u("artifacts"), [$i, $r] = u(""), [Ke, Cr] = u(""), [He, Ci] = u([]), [We, Ar] = u(!1), [Ai, Tr] = u(!1), _r = W(null), Rr = W(null), [Z, Ti] = u(!0), [_i, Er] = u(!1), [Ri, Ei] = u(0), [zi, zr] = u(!1), [qe, Lr] = u(null), [Ye, Li] = u(() => Date.now()), [Ii, Ir] = u(""), [X, Je] = u(null), [Ae, ye] = u(!1), [g, Or] = u(pr), [me, Te] = u(""), [ve, Oi] = u(() => /* @__PURE__ */ new Set()), [Fr, M] = u(""), _e = W(null), Re = W(null), Dr = W(Y);
+  Dr.current = Y;
   const Ee = m((e) => {
     e ? (h((Array.isArray(e.reports) ? e.reports : []).map(bt)), _(Array.isArray(e.errors) ? e.errors : []), $(Array.isArray(e.sources) ? e.sources : []), Ci(Array.isArray(e.auto_folders) ? e.auto_folders : []), ne(typeof e.fetched_at == "number" ? e.fetched_at * 1e3 : null), ue(!!e.refreshing)) : (_([{ feed: "Remote sources", error: "Could not load remote reports." }]), ue(!1)), Ei((i) => i + 1);
   }, []), E = m(() => {
     const e = () => {
       const i = (async () => {
-        zr(!0);
+        Er(!0);
         const n = await r.get(`${H}/prefs`).catch(() => null), a = { ...pr, ...n || {} }, c = a.local_artifacts === !1 ? [] : [
           `/api/artifacts?tag=${Ue}&snippet=1`,
           ...a.kinds.map((p) => `/api/artifacts?kind=${encodeURIComponent(p)}&snippet=1`)
@@ -358,14 +358,14 @@ function Kt() {
           r.get(`${H}/config`).catch(() => null),
           r.get(`${H}/remote-reports`).catch(() => null)
         ]);
-        if (n && Fr(a), c.length === 0)
-          l([]), Ir(Date.now());
+        if (n && Or(a), c.length === 0)
+          l([]), Lr(Date.now());
         else if (o.some(Boolean)) {
           const p = /* @__PURE__ */ new Map();
-          o.forEach((y) => (Array.isArray(y == null ? void 0 : y.artifacts) ? y.artifacts : []).forEach((S) => p.set(S.slug, S))), l(Array.from(p.values()).filter((y) => pi.some((S) => S.kind === (y.kind || "html"))).map(xt)), Ir(Date.now()), M("");
+          o.forEach((y) => (Array.isArray(y == null ? void 0 : y.artifacts) ? y.artifacts : []).forEach((S) => p.set(S.slug, S))), l(Array.from(p.values()).filter((y) => li.some((S) => S.kind === (y.kind || "html"))).map(xt)), Lr(Date.now()), M("");
         } else
           M("Could not load local reports. Check that Report Inbox is enabled.");
-        f && Se(ci(f)), N && he(Array.isArray(N.feeds) ? N.feeds : []), Ee(le), Ti(!1), zr(!1);
+        f && Se(di(f)), N && he(Array.isArray(N.feeds) ? N.feeds : []), Ee(le), Ti(!1), Er(!1);
       })().finally(() => {
         _e.current = null;
       });
@@ -374,13 +374,13 @@ function Kt() {
     return _e.current ? (Re.current || (Re.current = _e.current.catch(() => {
     }).then(() => (Re.current = null, e()))), Re.current) : e();
   }, [r, Ee]), ge = m(async (e) => {
-    Lr(!0), Or("Syncing…");
+    zr(!0), Ir("Syncing…");
     const i = await r.request(`${H}/sync`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(e ? { id: e } : {})
     }).catch(() => null);
-    i && Ee(i), await E(), Lr(!1), Or(i ? "Reports updated." : "");
+    i && Ee(i), await E(), zr(!1), Ir(i ? "Reports updated." : "");
   }, [r, Ee, E]);
   P(() => {
     E();
@@ -413,7 +413,7 @@ function Kt() {
       var n, a;
       return (((n = pe(i)) == null ? void 0 : n.getTime()) || 0) - (((a = pe(e)) == null ? void 0 : a.getTime()) || 0);
     }
-  )), [d, b]), C = L(() => new Set(Y.read), [Y.read]), J = L(() => new Set(Y.archived), [Y.archived]), O = L(() => new Set(Y.deleted), [Y.deleted]), Mr = L(() => new Set(Y.updated), [Y.updated]), ee = L(() => {
+  )), [d, b]), C = L(() => new Set(Y.read), [Y.read]), J = L(() => new Set(Y.archived), [Y.archived]), O = L(() => new Set(Y.deleted), [Y.deleted]), Pr = L(() => new Set(Y.updated), [Y.updated]), ee = L(() => {
     const e = /* @__PURE__ */ new Map();
     return I.filter((i) => !O.has(i.key)).forEach((i) => {
       const n = te(i);
@@ -422,7 +422,7 @@ function Kt() {
   }, [I, O]), B = L(() => {
     const e = /* @__PURE__ */ new Map();
     return I.forEach((i) => {
-      const n = di(g.rules, i);
+      const n = oi(g.rules, i);
       n && e.set(i.key, `Hidden: ${or(n)}`);
     }), ee.forEach((i, n) => {
       var c;
@@ -431,9 +431,9 @@ function Kt() {
         e.has(o.key) || e.set(o.key, a === 1 ? "Older version: this series shows only the latest" : `Older version: this series shows the latest ${a}`);
       });
     }), e;
-  }, [I, ee, g.rules, g.series]), K = L(() => I.filter((e) => !B.has(e.key)), [I, B]), Fi = L(() => Array.from(new Set(K.map((e) => e.agent))).sort(), [K]), Ur = L(() => Array.from(new Set(K.map((e) => e.sourceName))).sort(), [K]), Di = m((e) => {
+  }, [I, ee, g.rules, g.series]), K = L(() => I.filter((e) => !B.has(e.key)), [I, B]), Fi = L(() => Array.from(new Set(K.map((e) => e.agent))).sort(), [K]), Mr = L(() => Array.from(new Set(K.map((e) => e.sourceName))).sort(), [K]), Di = m((e) => {
     const i = R.findIndex((n) => n.name === e);
-    return i >= 0 ? hi[i % hi.length] : xi(e);
+    return i >= 0 ? ui[i % ui.length] : xi(e);
   }, [R]), Ve = (e) => /* @__PURE__ */ t(Lt, { report: e, hue: Di(e.sourceName) }), se = L(() => {
     const e = Q.trim().toLowerCase();
     return (x === "hidden" ? I.filter((n) => B.has(n.key)) : x === "removed" ? I : K).filter((n) => {
@@ -457,7 +457,7 @@ function Kt() {
       return (a = g.series[n]) != null && a.pinned ? 1 : 0;
     };
     return Array.from(e.entries()).sort(([n], [a]) => i(a) - i(n)).flatMap(([n, a]) => ve.has(n) ? a : a.slice(0, 1));
-  }, [se, D, x, g.series, ve]), A = I.find((e) => e.key === G) || null, ze = K.filter((e) => !O.has(e.key)), Le = ze.filter((e) => !J.has(e.key) && !C.has(e.key)).length, jr = I.filter((e) => O.has(e.key)).length, Ie = I.filter((e) => B.has(e.key) && !O.has(e.key)).length, Mi = ze.length > 0, Ui = Q.trim() !== "" || j !== "all" || x !== "inbox", re = Array.from(new Set(v.map((e) => e.feed))), Ge = x === "hidden" ? [] : se.filter((e) => !C.has(e.key)), Xe = se.filter((e) => C.has(e.key));
+  }, [se, D, x, g.series, ve]), A = I.find((e) => e.key === G) || null, ze = K.filter((e) => !O.has(e.key)), Le = ze.filter((e) => !J.has(e.key) && !C.has(e.key)).length, Ur = I.filter((e) => O.has(e.key)).length, Ie = I.filter((e) => B.has(e.key) && !O.has(e.key)).length, Mi = ze.length > 0, Ui = Q.trim() !== "" || j !== "all" || x !== "inbox", re = Array.from(new Set(v.map((e) => e.feed))), Ge = x === "hidden" ? [] : se.filter((e) => !C.has(e.key)), Xe = se.filter((e) => C.has(e.key));
   P(() => {
     document.title = Le > 0 ? `(${Le}) Report Inbox` : "Report Inbox";
   }, [Le]);
@@ -465,7 +465,7 @@ function Kt() {
     Je({ id: Date.now(), message: e, undo: i });
   }, []), V = m(async (e, i) => {
     if (i.length === 0) return !0;
-    const n = Pr.current;
+    const n = Dr.current;
     Se((a) => kt(a, e, i));
     try {
       const a = i.length === 1 ? { action: e, key: i[0] } : { action: `${e}_many`, keys: i }, c = await r.request(`${H}/state`, {
@@ -473,7 +473,7 @@ function Kt() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(a)
       });
-      return Se(ci(c)), M(""), !0;
+      return Se(di(c)), M(""), !0;
     } catch {
       return Se(n), M("Could not save that change. Try again."), !1;
     }
@@ -487,7 +487,7 @@ function Kt() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(e)
       }), n = { ...pr, ...i };
-      return Fr(n), n;
+      return Or(n), n;
     } catch {
       return M("Could not save that setting. Try again."), null;
     }
@@ -499,7 +499,7 @@ function Kt() {
     await k({ action: "set_series", key: e, ...i }) && w(n, () => void k({ action: "set_series", key: e, ...a }));
   }, [k, g.series, w]), Qe = m((e) => {
     k({ action: "dismiss", value: e });
-  }, [k]), Br = L(() => {
+  }, [k]), jr = L(() => {
     const e = new Set(g.dismissed), i = new Set(g.known_agents), n = K.filter((p) => !O.has(p.key)), a = /* @__PURE__ */ new Map();
     n.forEach((p) => a.set(p.agent, [...a.get(p.agent) || [], p]));
     const c = Array.from(a.entries()).filter(([p, y]) => !i.has(p) && !e.has(`agent:${p}`) && y.every((S) => !S.tagged)).map(([p, y]) => ({
@@ -517,7 +517,7 @@ function Kt() {
         { label: "Keep showing", run: () => Qe(`ignored:${p}`) }
       ]
     })), f = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), N = /* @__PURE__ */ new Map();
-    Me(mr).map((p) => p.split(`
+    Me(hr).map((p) => p.split(`
 `)).filter(([p, y]) => y && p >= f).forEach(([, p]) => N.set(p, (N.get(p) || 0) + 1));
     const le = Array.from(N.entries()).filter(([p, y]) => {
       var S;
@@ -531,7 +531,7 @@ function Kt() {
       ]
     }));
     return [...c, ...o, ...le].slice(0, 3);
-  }, [g, K, O, ee, J, C, B, k, oe, Qe, Oe]), Kr = W(/* @__PURE__ */ new Set());
+  }, [g, K, O, ee, J, C, B, k, oe, Qe, Oe]), Br = W(/* @__PURE__ */ new Set());
   P(() => {
     if (Z) return;
     const e = g.auto_archive_days;
@@ -542,14 +542,14 @@ function Kt() {
       const f = (N = pe(o)) == null ? void 0 : N.getTime();
       f !== void 0 && f < n && C.has(o.key) && a.add(o.key);
     }), g.archive_superseded && ee.forEach((o) => o.slice(1).forEach((f) => a.add(f.key)));
-    const c = Array.from(a).filter((o) => !J.has(o) && !O.has(o) && !i.has(o) && !Kr.current.has(o));
-    c.length !== 0 && (c.forEach((o) => Kr.current.add(o)), V("archive", c));
+    const c = Array.from(a).filter((o) => !J.has(o) && !O.has(o) && !i.has(o) && !Br.current.has(o));
+    c.length !== 0 && (c.forEach((o) => Br.current.add(o)), V("archive", c));
   }, [Z, g.auto_archive_days, g.archive_superseded, K, ee, C, J, O, V]);
   const de = m((e) => {
     _t(e), $e(e.key), C.has(e.key) || F("read", e.key);
   }, [C, F]), we = m(() => {
     const e = G;
-    $e(""), window.requestAnimationFrame(() => mi(e));
+    $e(""), window.requestAnimationFrame(() => hi(e));
   }, [G]), Ze = m((e) => {
     F(C.has(e.key) ? "unread" : "read", e.key);
   }, [C, F]), er = m((e) => {
@@ -574,37 +574,37 @@ function Kt() {
   }, [w, F]), ce = m((e, i) => {
     const n = z.findIndex((a) => a.key === e.key);
     return n < 0 ? null : z[n + i] || null;
-  }, [z]), Hr = m((e) => {
+  }, [z]), Kr = m((e) => {
     e ? de(e) : we();
   }, [we, de]), ke = m((e, i) => {
     const n = D === "cards" && G === e.key, a = ce(e, 1) || ce(e, -1);
     Promise.resolve(i()).then((c) => {
-      n && c !== !1 && Hr(a);
+      n && c !== !1 && Kr(a);
     });
-  }, [Hr, ce, G, D]), Ki = m(() => {
+  }, [Kr, ce, G, D]), Ki = m(() => {
     const e = Ge.map((i) => i.key);
     V("read", e), w(`Marked ${e.length} ${e.length === 1 ? "report" : "reports"} read.`, () => void V("unread", e));
   }, [V, w, Ge]), Hi = m(() => {
     const e = Xe.map((i) => i.key);
     V("archive", e), w(`Archived ${e.length} read ${e.length === 1 ? "report" : "reports"}.`, () => void V("unarchive", e));
-  }, [V, w, Xe]), Wi = () => Ar(""), qi = m(() => {
-    _r(!0), window.requestAnimationFrame(() => {
-      var e;
-      return (e = Er.current) == null ? void 0 : e.focus();
-    });
-  }, []), ir = m(() => {
-    _r(!1), window.requestAnimationFrame(() => {
+  }, [V, w, Xe]), Wi = () => Cr(""), qi = m(() => {
+    Tr(!0), window.requestAnimationFrame(() => {
       var e;
       return (e = Rr.current) == null ? void 0 : e.focus();
     });
+  }, []), ir = m(() => {
+    Tr(!1), window.requestAnimationFrame(() => {
+      var e;
+      return (e = _r.current) == null ? void 0 : e.focus();
+    });
   }, []), ie = L(() => {
-    const e = R.find((o) => o.id === Sr && cr(o)), i = e ? e.id : Pe, n = e ? e.artifacts !== !1 : g.local_artifacts, a = [
+    const e = R.find((o) => o.id === Nr && cr(o)), i = e ? e.id : Pe, n = e ? e.artifacts !== !1 : g.local_artifacts, a = [
       { value: "artifacts", label: n ? "Artifacts (already added)" : "Artifacts", disabled: n },
       ...He.filter((o) => o.source_id === i && !o.enabled).map((o) => ({ value: `ws:${o.key}`, label: `${o.agent} workspace` })),
       { value: "folder", label: "Folder…" }
-    ], c = a.find((o) => o.value === $r && !o.disabled) || a.find((o) => !o.disabled);
+    ], c = a.find((o) => o.value === Sr && !o.disabled) || a.find((o) => !o.disabled);
     return { crew: e, options: a, where: (c == null ? void 0 : c.value) || "folder", label: `${e ? e.name : "This crew"} · ${((c == null ? void 0 : c.label) || "").replace(/…$/, "")}` };
-  }, [Sr, $r, He, R, g.local_artifacts]), fe = m((e) => r.request(`${H}/config`, {
+  }, [Nr, Sr, He, R, g.local_artifacts]), fe = m((e) => r.request(`${H}/config`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(e)
@@ -613,7 +613,7 @@ function Kt() {
     const { crew: i, where: n } = ie, a = Ke.trim(), c = async (o) => {
       if (!await k(o)) throw new Error("could not save");
     };
-    Tr(!0);
+    Ar(!0);
     try {
       if (n === "artifacts")
         i ? he((await fe({ action: "set_feed_artifacts", id: i.id, enabled: !0 })).feeds) : await c({ action: "set_local_artifacts", enabled: !0 });
@@ -627,30 +627,30 @@ function Kt() {
     } catch {
       M(n !== "folder" ? "Could not add that source back. Try again." : i ? 'Could not add that folder. Use a full path without spaces or "..".' : "Could not add that folder. Use a full path to a folder that exists on this computer, like ~/reports.");
     } finally {
-      Tr(!1);
+      Ar(!1);
     }
   }, [ie, k, ir, Ke, fe, ge, w]), tr = m(async (e, i, n, a) => {
-    Cr(e);
+    $r(e);
     try {
       if (!await n()) throw new Error("could not save");
       w(`Removed ${i}.`, () => void a().then(() => E()).catch(() => M("Could not restore that source."))), await E();
     } catch {
       M("Could not remove that source. Try again.");
     } finally {
-      Cr("");
+      $r("");
     }
-  }, [E, w]), Wr = m(async () => {
+  }, [E, w]), Hr = m(async () => {
     const e = await r.get("/api/instances").catch(() => null);
     if (!e || !Array.isArray(e.instances)) return;
     const i = e.instances.filter((o) => (o.connection_method || "ssh") === "ssh" && o.ssh_host && !o.disabled && !o.via_instance_id).map((o) => ({ id: o.id, name: o.name || o.id, host: o.ssh_host })), n = R.filter((o) => cr(o) && o.instance);
     if (i.length === n.length && i.every((o) => n.some((f) => f.instance === o.id && f.name === o.name && f.host === o.host))) return;
     const c = await fe({ action: "sync_crews", crews: i }).catch(() => null);
     c && (he(c.feeds), ge());
-  }, [r, R, fe, ge]), qr = W(Wr);
-  qr.current = Wr, P(() => {
-    Z || qr.current();
+  }, [r, R, fe, ge]), Wr = W(Hr);
+  Wr.current = Hr, P(() => {
+    Z || Wr.current();
   }, [Z, ae]);
-  const Yr = m(async (e) => {
+  const qr = m(async (e) => {
     const i = I.filter((c) => c.remoteSource === e.id && !O.has(c.key) && !B.has(c.key)).length, n = i > 0 ? ` Its ${i} ${i === 1 ? "report" : "reports"} will disappear from this inbox.` : "", a = e.folder ? " The files in the folder stay where they are." : "";
     if (window.confirm(`Remove "${e.name}"?${n}${a} You can add it again later.`))
       try {
@@ -664,7 +664,7 @@ function Kt() {
         M("Could not remove that source. Try again.");
       }
   }, [r, O, B, E, I, w]), Ji = m(() => {
-    yr(""), br("all"), xr("inbox");
+    br(""), xr("all"), fr("inbox");
   }, []), Vi = L(() => {
     const e = [];
     for (const i of z) {
@@ -683,14 +683,14 @@ function Kt() {
     } catch {
       M("Could not open this report in the browser.");
     }
-  }, [r]), Jr = m((e) => {
-    Nr.current = e.currentTarget, ye(!1), wr(!0);
+  }, [r]), Yr = m((e) => {
+    kr.current = e.currentTarget, ye(!1), vr(!0);
   }, []), Gi = m(() => {
-    wr(!1);
-    const e = Nr.current;
+    vr(!1);
+    const e = kr.current;
     window.requestAnimationFrame(() => {
       var i;
-      return (i = e != null && e.isConnected ? e : kr.current) == null ? void 0 : i.focus();
+      return (i = e != null && e.isConnected ? e : wr.current) == null ? void 0 : i.focus();
     });
   }, []);
   P(() => {
@@ -702,7 +702,7 @@ function Kt() {
         ye((o) => !o);
       else if (i.key === "Escape")
         if (me)
-          Te(""), (c = document.querySelector(`[data-menu-for="${hr.escape(me)}"]`)) == null || c.focus();
+          Te(""), (c = document.querySelector(`[data-menu-for="${window.CSS.escape(me)}"]`)) == null || c.focus();
         else if (Ae) ye(!1);
         else if (n) we();
         else if (be) Ce("");
@@ -713,7 +713,7 @@ function Kt() {
       } else if (i.key === "j" || i.key === "k") {
         if (z.length === 0) return;
         const o = z.findIndex((N) => N.key === Be), f = i.key === "j" ? Math.min(o + 1, z.length - 1) : Math.max(o - 1, 0);
-        mi(z[f].key);
+        hi(z[f].key);
       } else if (i.key === "e" && a && x !== "removed")
         ke(a, () => er(a));
       else if (i.key === "u" && a)
@@ -753,7 +753,7 @@ function Kt() {
       }))
     ];
     return { hide: a, series: c };
-  }, Vr = (e) => {
+  }, Jr = (e) => {
     const i = me === e.key, { hide: n, series: a } = i ? Qi(e) : { hide: [], series: [] }, c = (o) => /* @__PURE__ */ t(
       "button",
       {
@@ -785,10 +785,10 @@ function Kt() {
         a.map(c)
       ] })
     ] });
-  }, Gr = (e) => {
+  }, Vr = (e) => {
     const i = B.get(e.key);
     return i && e.source === "remote" && !e.onThisCrew ? `${i}. Hidden reports aren't copied from ${e.sourceName}. Turn the rule off under Hidden to read it here.` : void 0;
-  }, Xr = (e) => O.has(e.key) ? /* @__PURE__ */ s("div", { className: "ri-detail-actions", children: [
+  }, Gr = (e) => O.has(e.key) ? /* @__PURE__ */ s("div", { className: "ri-detail-actions", children: [
     /* @__PURE__ */ t("button", { className: "ri-button", onClick: () => void Fe(e), children: "Open in browser" }),
     /* @__PURE__ */ t("button", { className: "ri-button primary", onClick: () => ke(e, () => Bi(e)), children: "Restore" })
   ] }) : /* @__PURE__ */ s("div", { className: "ri-detail-actions", children: [
@@ -799,9 +799,9 @@ function Kt() {
     ] }),
     /* @__PURE__ */ t("button", { className: "ri-button", onClick: () => ke(e, () => er(e)), children: J.has(e.key) ? "Unarchive" : "Archive" }),
     /* @__PURE__ */ t("button", { className: "ri-button danger", onClick: () => ke(e, () => ji(e)), children: e.source === "local" ? "Delete" : "Remove" }),
-    Vr(e)
-  ] }), nr = Dr && /* @__PURE__ */ s("div", { className: "ri-banner", role: "alert", children: [
-    /* @__PURE__ */ t("span", { children: Dr }),
+    Jr(e)
+  ] }), nr = Fr && /* @__PURE__ */ s("div", { className: "ri-banner", role: "alert", children: [
+    /* @__PURE__ */ t("span", { children: Fr }),
     /* @__PURE__ */ t("button", { className: "ri-link", onClick: () => M(""), children: "Dismiss" })
   ] }), Zi = X && /* @__PURE__ */ s("div", { className: "ri-toast", children: [
     /* @__PURE__ */ t("span", { children: X.message }),
@@ -809,14 +809,14 @@ function Kt() {
       var e;
       (e = X.undo) == null || e.call(X), Je(null);
     }, children: "Undo" })
-  ] }, X.id), Qr = /* @__PURE__ */ s(xe, { children: [
+  ] }, X.id), Xr = /* @__PURE__ */ s(xe, { children: [
     /* @__PURE__ */ t("div", { className: "ri-sr-only", role: "status", "aria-live": "polite", children: Ii }),
     /* @__PURE__ */ t("div", { className: "ri-toast-region", role: "status", "aria-live": "polite", children: Zi })
   ] });
   if (D === "cards" && A) {
     const e = ce(A, -1), i = ce(A, 1), n = z.findIndex((a) => a.key === A.key);
     return /* @__PURE__ */ s("div", { className: "ri-root ri-reader", children: [
-      /* @__PURE__ */ t("style", { children: hr }),
+      /* @__PURE__ */ t("style", { children: gi }),
       /* @__PURE__ */ s("header", { className: "ri-reader-header", children: [
         /* @__PURE__ */ t("button", { className: "ri-button", onClick: we, children: "← Back to inbox" }),
         /* @__PURE__ */ s("div", { className: "ri-pager", role: "group", "aria-label": "Move between reports", children: [
@@ -833,19 +833,19 @@ function Kt() {
           /* @__PURE__ */ s("p", { className: "ri-muted ri-meta", children: [
             Ve(A),
             " ",
-            [A.agent, dr(A), (ai = pe(A)) == null ? void 0 : ai.toLocaleString()].filter(Boolean).join(" · ")
+            [A.agent, dr(A), (ni = pe(A)) == null ? void 0 : ni.toLocaleString()].filter(Boolean).join(" · ")
           ] })
         ] }),
-        Xr(A)
+        Gr(A)
       ] }),
       nr,
-      /* @__PURE__ */ t("div", { className: "ri-reader-body", children: /* @__PURE__ */ t(gi, { report: A, onOpenInBrowser: () => void Fe(A), hiddenNote: Gr(A) }) }),
-      Qr
+      /* @__PURE__ */ t("div", { className: "ri-reader-body", children: /* @__PURE__ */ t(mi, { report: A, onOpenInBrowser: () => void Fe(A), hiddenNote: Vr(A) }) }),
+      Xr
     ] });
   }
-  const Zr = _i && qe !== null ? "Updating…" : qe !== null ? `Updated ${ur(qe, Ye)}` : "", De = R.length === 0 ? "" : q ? "Syncing remote sources…" : T !== null ? `Remote synced ${ur(T, Ye)}` : "", et = [
+  const Qr = _i && qe !== null ? "Updating…" : qe !== null ? `Updated ${ur(qe, Ye)}` : "", De = R.length === 0 ? "" : q ? "Syncing remote sources…" : T !== null ? `Remote synced ${ur(T, Ye)}` : "", et = [
     Q.trim() && `"${Q.trim()}"`,
-    x !== "inbox" && ui[x],
+    x !== "inbox" && pi[x],
     j !== "all" && j.replace(/^(agent|crew):/, "")
   ].filter((e) => !!e).join(" · "), rt = (e) => {
     const i = U.find((a) => a.id === e);
@@ -853,7 +853,7 @@ function Kt() {
     const n = R.find((a) => a.id === e);
     return /* @__PURE__ */ s("div", { className: "ri-src-error", children: [
       /* @__PURE__ */ s("span", { children: [
-        li(i.error, n),
+        ci(i.error, n),
         i.synced_at ? ` Showing the copy synced ${ur(i.synced_at * 1e3, Ye)}.` : ""
       ] }),
       /* @__PURE__ */ s("span", { className: "ri-src-error-actions", children: [
@@ -864,7 +864,7 @@ function Kt() {
         ] })
       ] })
     ] });
-  }, ar = R.filter(cr), it = (e) => e.replace(/^.*?(workspace-[^/]+\/reports)\/?$/, "$1"), ei = (e, i, n, a) => He.filter((c) => c.source_id === e && c.enabled).map((c) => {
+  }, ar = R.filter(cr), it = (e) => e.replace(/^.*?(workspace-[^/]+\/reports)\/?$/, "$1"), Zr = (e, i, n, a) => He.filter((c) => c.source_id === e && c.enabled).map((c) => {
     const o = `${c.agent} workspace`, f = (N) => () => k({ action: "set_folder", key: c.key, enabled: N });
     return {
       key: `ws:${c.key}`,
@@ -875,16 +875,16 @@ function Kt() {
       statusId: a,
       remove: () => void tr(`ws:${c.key}`, `${i} · ${o}`, f(!1), f(!0))
     };
-  }), sr = (e, i, n) => R.filter((a) => a.folder && (a.host || "") === e).map((a) => ({ key: a.id, crew: i, crewNote: n, location: "Folder", path: a.folder, statusId: a.id, remove: () => void Yr(a) })), ri = (e, i) => async () => (he((await fe({ action: "set_feed_artifacts", id: e.id, enabled: i })).feeds), !0), ii = (e) => () => k({ action: "set_local_artifacts", enabled: e }), tt = Array.from(new Set(R.filter((e) => e.folder && e.host && !ar.some((i) => i.host === e.host)).map((e) => e.host))), ti = [
+  }), sr = (e, i, n) => R.filter((a) => a.folder && (a.host || "") === e).map((a) => ({ key: a.id, crew: i, crewNote: n, location: "Folder", path: a.folder, statusId: a.id, remove: () => void qr(a) })), ei = (e, i) => async () => (he((await fe({ action: "set_feed_artifacts", id: e.id, enabled: i })).feeds), !0), ri = (e) => () => k({ action: "set_local_artifacts", enabled: e }), tt = Array.from(new Set(R.filter((e) => e.folder && e.host && !ar.some((i) => i.host === e.host)).map((e) => e.host))), ii = [
     ...g.local_artifacts ? [{
       key: "artifacts:local",
       crew: "This crew",
       crewNote: "This computer",
       location: "Artifacts",
       path: "Artifact library",
-      remove: () => void tr("artifacts:local", "This crew · Artifacts", ii(!1), ii(!0))
+      remove: () => void tr("artifacts:local", "This crew · Artifacts", ri(!1), ri(!0))
     }] : [],
-    ...ei(Pe, "This crew", "This computer", Pe),
+    ...Zr(Pe, "This crew", "This computer", Pe),
     ...sr("", "This crew", "This computer"),
     ...ar.flatMap((e) => [
       ...e.artifacts !== !1 ? [{
@@ -894,9 +894,9 @@ function Kt() {
         location: "Artifacts",
         path: e.path || "Found automatically",
         statusId: e.id,
-        remove: () => void tr(`artifacts:${e.id}`, `${e.name} · Artifacts`, ri(e, !1), ri(e, !0))
+        remove: () => void tr(`artifacts:${e.id}`, `${e.name} · Artifacts`, ei(e, !1), ei(e, !0))
       }] : [],
-      ...ei(e.id, e.name, e.host || "", e.id),
+      ...Zr(e.id, e.name, e.host || "", e.id),
       ...sr(e.host || "", e.name, e.host || "")
     ]),
     ...tt.flatMap((e) => sr(e, e, "SSH host")),
@@ -907,11 +907,11 @@ function Kt() {
       location: "Feed",
       path: e.url,
       statusId: e.id,
-      remove: () => void Yr(e)
+      remove: () => void qr(e)
     }))
-  ], ni = /* @__PURE__ */ new Set(), nt = (e) => R.find((i) => i.id === e.id || i.name === e.feed), at = jr > 0 || x === "removed" ? ["inbox", "unread", "archived", "hidden", "removed"] : ["inbox", "unread", "archived", "hidden"];
+  ], ti = /* @__PURE__ */ new Set(), nt = (e) => R.find((i) => i.id === e.id || i.name === e.feed), at = Ur > 0 || x === "removed" ? ["inbox", "unread", "archived", "hidden", "removed"] : ["inbox", "unread", "archived", "hidden"];
   return /* @__PURE__ */ s("div", { className: "ri-root", ref: ki, children: [
-    /* @__PURE__ */ t("style", { children: hr }),
+    /* @__PURE__ */ t("style", { children: gi }),
     /* @__PURE__ */ s("header", { className: "ri-header", children: [
       /* @__PURE__ */ s("div", { children: [
         /* @__PURE__ */ t("h1", { children: "Report Inbox" }),
@@ -921,9 +921,9 @@ function Kt() {
             " ",
             ze.length === 1 ? "report" : "reports"
           ] }),
-          Zr && /* @__PURE__ */ s("span", { children: [
+          Qr && /* @__PURE__ */ s("span", { children: [
             " · ",
-            Zr
+            Qr
           ] }),
           De && !q && /* @__PURE__ */ s("span", { children: [
             " · ",
@@ -937,18 +937,18 @@ function Kt() {
       ] }),
       /* @__PURE__ */ s("div", { className: "ri-header-actions", children: [
         /* @__PURE__ */ s("div", { className: "ri-switch", role: "group", "aria-label": "Report layout", children: [
-          /* @__PURE__ */ t("button", { className: D === "cards" ? "active" : "", "aria-pressed": D === "cards", onClick: () => fr("cards"), children: "Cards" }),
-          /* @__PURE__ */ t("button", { className: D === "digest" ? "active" : "", "aria-pressed": D === "digest", onClick: () => fr("digest"), children: "Digest" })
+          /* @__PURE__ */ t("button", { className: D === "cards" ? "active" : "", "aria-pressed": D === "cards", onClick: () => gr("cards"), children: "Cards" }),
+          /* @__PURE__ */ t("button", { className: D === "digest" ? "active" : "", "aria-pressed": D === "digest", onClick: () => gr("digest"), children: "Digest" })
         ] }),
         /* @__PURE__ */ s(
           "button",
           {
-            ref: kr,
+            ref: wr,
             className: "ri-button",
             "aria-haspopup": "dialog",
             "aria-expanded": ae,
             "aria-label": re.length > 0 ? `Settings, ${re.length} ${re.length === 1 ? "source" : "sources"} with errors` : "Settings",
-            onClick: Jr,
+            onClick: Yr,
             children: [
               /* @__PURE__ */ t(st, { size: 16, strokeWidth: 2, "aria-hidden": "true" }),
               "Settings",
@@ -972,19 +972,19 @@ function Kt() {
         {
           className: "ri-search",
           value: Q,
-          onChange: (e) => yr(e.target.value),
+          onChange: (e) => br(e.target.value),
           placeholder: "Search reports",
           "aria-label": "Search reports"
         }
       ),
-      /* @__PURE__ */ t("div", { className: "ri-filters", role: "group", "aria-label": "Filter reports", children: at.map((e) => /* @__PURE__ */ t("button", { className: x === e ? "active" : "", "aria-pressed": x === e, onClick: () => xr(e), children: e === "unread" ? `Unread (${Le})` : e === "removed" ? `Removed (${jr})` : e === "hidden" && Ie > 0 ? `Hidden (${Ie})` : ui[e] }, e)) }),
+      /* @__PURE__ */ t("div", { className: "ri-filters", role: "group", "aria-label": "Filter reports", children: at.map((e) => /* @__PURE__ */ t("button", { className: x === e ? "active" : "", "aria-pressed": x === e, onClick: () => fr(e), children: e === "unread" ? `Unread (${Le})` : e === "removed" ? `Removed (${Ur})` : e === "hidden" && Ie > 0 ? `Hidden (${Ie})` : pi[e] }, e)) }),
       /* @__PURE__ */ s("div", { className: "ri-bulk", children: [
         x !== "removed" && Ge.length > 0 && /* @__PURE__ */ t("button", { className: "ri-link-button", onClick: Ki, children: "Mark all read" }),
         x === "inbox" && Xe.length > 0 && /* @__PURE__ */ t("button", { className: "ri-link-button", onClick: Hi, children: "Archive read" })
       ] }),
-      /* @__PURE__ */ s("select", { className: "ri-select", value: j, onChange: (e) => br(e.target.value), "aria-label": "Show reports from", children: [
+      /* @__PURE__ */ s("select", { className: "ri-select", value: j, onChange: (e) => xr(e.target.value), "aria-label": "Show reports from", children: [
         /* @__PURE__ */ t("option", { value: "all", children: "From anyone" }),
-        Ur.length > 1 && /* @__PURE__ */ t("optgroup", { label: "Crews", children: Ur.map((e) => /* @__PURE__ */ t("option", { value: `crew:${e}`, children: e }, e)) }),
+        Mr.length > 1 && /* @__PURE__ */ t("optgroup", { label: "Crews", children: Mr.map((e) => /* @__PURE__ */ t("option", { value: `crew:${e}`, children: e }, e)) }),
         /* @__PURE__ */ t("optgroup", { label: "Agents", children: Fi.map((e) => /* @__PURE__ */ t("option", { value: `agent:${e}`, children: e }, e)) })
       ] })
     ] }),
@@ -993,16 +993,16 @@ function Kt() {
       Z ? /* @__PURE__ */ s("p", { className: "ri-muted ri-syncing", children: [
         /* @__PURE__ */ t("span", { className: "ri-spinner", "aria-hidden": "true" }),
         " Loading sources…"
-      ] }) : ti.length === 0 ? /* @__PURE__ */ t("p", { className: "ri-muted ri-src-empty", children: "No sources. Add one to start collecting reports." }) : /* @__PURE__ */ s("div", { className: "ri-src-list", children: [
+      ] }) : ii.length === 0 ? /* @__PURE__ */ t("p", { className: "ri-muted ri-src-empty", children: "No sources. Add one to start collecting reports." }) : /* @__PURE__ */ s("div", { className: "ri-src-list", children: [
         /* @__PURE__ */ s("div", { className: "ri-src-row ri-src-head", "aria-hidden": "true", children: [
           /* @__PURE__ */ t("span", { children: "Crew" }),
           /* @__PURE__ */ t("span", { children: "Location" }),
           /* @__PURE__ */ t("span", {})
         ] }),
-        /* @__PURE__ */ t("ul", { "aria-labelledby": "ri-sources-title", children: ti.map((e) => {
+        /* @__PURE__ */ t("ul", { "aria-labelledby": "ri-sources-title", children: ii.map((e) => {
           var c;
-          const i = e.statusId, n = !!i && !ni.has(i);
-          i && ni.add(i);
+          const i = e.statusId, n = !!i && !ti.has(i);
+          i && ti.add(i);
           const a = !!(i && ((c = U.find((o) => o.id === i)) != null && c.syncing));
           return /* @__PURE__ */ s("li", { className: "ri-src-row", children: [
             /* @__PURE__ */ s("span", { className: "ri-src-cell", children: [
@@ -1041,7 +1041,7 @@ function Kt() {
         ] }),
         /* @__PURE__ */ s("div", { className: "ri-field", children: [
           /* @__PURE__ */ t("label", { htmlFor: "ri-add-crew", children: "Crew" }),
-          /* @__PURE__ */ s("select", { id: "ri-add-crew", ref: Er, value: ie.crew ? ie.crew.id : "local", onChange: (e) => Ni(e.target.value), children: [
+          /* @__PURE__ */ s("select", { id: "ri-add-crew", ref: Rr, value: ie.crew ? ie.crew.id : "local", onChange: (e) => Ni(e.target.value), children: [
             /* @__PURE__ */ t("option", { value: "local", children: "This crew" }),
             ar.map((e) => /* @__PURE__ */ t("option", { value: e.id, children: e.name }, e.id))
           ] })
@@ -1056,7 +1056,7 @@ function Kt() {
             "input",
             {
               value: Ke,
-              onChange: (e) => Ar(e.target.value),
+              onChange: (e) => Cr(e.target.value),
               placeholder: "~/reports",
               "aria-describedby": "ri-folder-help",
               autoComplete: "off",
@@ -1074,7 +1074,7 @@ function Kt() {
       ] }) : /* @__PURE__ */ s(
         "button",
         {
-          ref: Rr,
+          ref: _r,
           className: "ri-add-ghost",
           "aria-expanded": !1,
           onClick: qi,
@@ -1126,7 +1126,7 @@ function Kt() {
           ":"
         ] }),
         " ",
-        li(v[0].error, nt(v[0])),
+        ci(v[0].error, nt(v[0])),
         " Its reports may be out of date."
       ] }) : /* @__PURE__ */ s(xe, { children: [
         re.length,
@@ -1134,7 +1134,7 @@ function Kt() {
         re.join(", "),
         "). Their reports may be out of date."
       ] }) }),
-      /* @__PURE__ */ t("button", { className: "ri-link", onClick: Jr, children: "View sources" })
+      /* @__PURE__ */ t("button", { className: "ri-link", onClick: Yr, children: "View sources" })
     ] }),
     x === "hidden" && /* @__PURE__ */ s("section", { className: "ri-panel", "aria-labelledby": "ri-hidden-title", children: [
       /* @__PURE__ */ s("div", { className: "ri-panel-head", children: [
@@ -1147,7 +1147,7 @@ function Kt() {
         ] })
       ] }),
       g.rules.length === 0 ? /* @__PURE__ */ t("p", { className: "ri-muted", children: "No hide rules yet. Use the ⋯ menu on a report to hide similar ones." }) : /* @__PURE__ */ t("ul", { className: "ri-rules", children: g.rules.map((e) => {
-        const i = I.filter((n) => di([{ ...e, enabled: !0 }], n)).length;
+        const i = I.filter((n) => oi([{ ...e, enabled: !0 }], n)).length;
         return /* @__PURE__ */ s("li", { children: [
           /* @__PURE__ */ s("label", { children: [
             /* @__PURE__ */ t(
@@ -1171,7 +1171,7 @@ function Kt() {
       }) }),
       /* @__PURE__ */ s("fieldset", { className: "ri-kinds", children: [
         /* @__PURE__ */ t("legend", { children: "Show these artifact types" }),
-        pi.map((e) => /* @__PURE__ */ s("label", { children: [
+        li.map((e) => /* @__PURE__ */ s("label", { children: [
           /* @__PURE__ */ t(
             "input",
             {
@@ -1192,7 +1192,7 @@ function Kt() {
         ] })
       ] })
     ] }),
-    !Z && Br.length > 0 && (x === "inbox" || x === "unread") && /* @__PURE__ */ t("section", { className: "ri-suggestions", "aria-label": "Suggestions", children: Br.map((e) => /* @__PURE__ */ s("div", { className: "ri-suggestion", children: [
+    !Z && jr.length > 0 && (x === "inbox" || x === "unread") && /* @__PURE__ */ t("section", { className: "ri-suggestions", "aria-label": "Suggestions", children: jr.map((e) => /* @__PURE__ */ s("div", { className: "ri-suggestion", children: [
       /* @__PURE__ */ t("span", { children: e.text }),
       /* @__PURE__ */ t("span", { className: "ri-suggestion-actions", children: e.actions.map((i, n) => /* @__PURE__ */ t("button", { className: n === 0 ? "ri-button primary" : "ri-button", onClick: i.run, children: i.label }, i.label)) })
     ] }, e.id)) }),
@@ -1218,20 +1218,20 @@ function Kt() {
       /* @__PURE__ */ t("p", { children: "Any HTML an agent saves to Artifacts shows up here." })
     ] }) : D === "cards" ? /* @__PURE__ */ t("div", { className: "ri-cards-layout", children: /* @__PURE__ */ t("section", { className: "ri-grid", children: z.map((e, i) => {
       var y, S;
-      const n = C.has(e.key), a = !n && Mr.has(e.key), c = dr(e), o = e.description || e.snippet, f = te(e), N = i === 0 || te(z[i - 1]) !== f, le = N && x !== "hidden" && x !== "removed" ? (Pi.get(f) || 1) - 1 : 0, p = B.get(e.key);
+      const n = C.has(e.key), a = !n && Pr.has(e.key), c = dr(e), o = e.description || e.snippet, f = te(e), N = i === 0 || te(z[i - 1]) !== f, le = N && x !== "hidden" && x !== "removed" ? (Pi.get(f) || 1) - 1 : 0, p = B.get(e.key);
       return /* @__PURE__ */ s("article", { className: `ri-card${!N && ve.has(f) ? " earlier" : ""}`, children: [
         /* @__PURE__ */ s("span", { className: "ri-card-top", children: [
           Ve(e),
           /* @__PURE__ */ t("span", { className: "ri-card-agent", children: [e.agent, c].filter(Boolean).join(" · ") }),
           /* @__PURE__ */ t("span", { className: "ri-card-when", children: Rt(pe(e)) }),
-          !O.has(e.key) && Vr(e)
+          !O.has(e.key) && Jr(e)
         ] }),
         /* @__PURE__ */ s(
           "button",
           {
             className: `ri-card-open${n ? "" : " unread"}`,
             "data-report-key": e.key,
-            onFocus: () => vr(e.key),
+            onFocus: () => yr(e.key),
             onClick: () => de(e),
             children: [
               !n && /* @__PURE__ */ s(xe, { children: [
@@ -1262,25 +1262,25 @@ function Kt() {
               a.currentTarget.open ? (Ce(i.key), C.has(i.key) || F("read", i.key)) : n && Ce("");
             },
             children: [
-              /* @__PURE__ */ t("summary", { "data-report-key": i.key, onFocus: () => vr(i.key), children: /* @__PURE__ */ s("span", { children: [
+              /* @__PURE__ */ t("summary", { "data-report-key": i.key, onFocus: () => yr(i.key), children: /* @__PURE__ */ s("span", { children: [
                 /* @__PURE__ */ s("span", { className: "ri-digest-title", children: [
                   !C.has(i.key) && /* @__PURE__ */ s(xe, { children: [
                     /* @__PURE__ */ t("span", { className: "ri-dot", "aria-hidden": "true" }),
                     /* @__PURE__ */ t("span", { className: "ri-sr-only", children: "Unread: " })
                   ] }),
                   i.name,
-                  !C.has(i.key) && Mr.has(i.key) && /* @__PURE__ */ t("span", { className: "ri-updated", children: "Updated" })
+                  !C.has(i.key) && Pr.has(i.key) && /* @__PURE__ */ t("span", { className: "ri-updated", children: "Updated" })
                 ] }),
                 /* @__PURE__ */ s("span", { className: "ri-muted ri-meta", children: [
                   Ve(i),
                   " ",
-                  [i.agent, dr(i), gr(pe(i))].filter(Boolean).join(" · ")
+                  [i.agent, dr(i), mr(pe(i))].filter(Boolean).join(" · ")
                 ] }),
                 (i.description || i.snippet) && /* @__PURE__ */ t("span", { className: "ri-digest-summary", children: i.description || i.snippet })
               ] }) }),
               /* @__PURE__ */ s("div", { className: "ri-digest-body", children: [
-                Xr(i),
-                n && /* @__PURE__ */ t(gi, { report: i, onOpenInBrowser: () => void Fe(i), hiddenNote: Gr(i) })
+                Gr(i),
+                n && /* @__PURE__ */ t(mi, { report: i, onOpenInBrowser: () => void Fe(i), hiddenNote: Vr(i) })
               ] })
             ]
           },
@@ -1311,10 +1311,10 @@ function Kt() {
       ] }),
       /* @__PURE__ */ t("button", { className: "ri-button", onClick: () => ye(!1), children: "Close" })
     ] }),
-    Qr
+    Xr
   ] });
 }
-const hr = `
+const gi = `
 .ri-root { --ri-accent: var(--accent, #4f46e5); height:100%; min-height:0; overflow:auto; background:var(--bg); color:var(--text); font:14px/1.5 var(--font-body, system-ui, sans-serif); }
 .ri-root :focus-visible { outline:2px solid var(--ri-accent); outline-offset:2px; }
 .ri-header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:22px 28px 16px; border-bottom:1px solid var(--border); }
