@@ -96,8 +96,8 @@ After an update that asks for new permissions, open the app's details page and c
 
 Install it only on the crew where you read reports. Remote crews need nothing.
 
-**SSH setup.** SSH uses your own keys and `~/.ssh/config`, in batch mode with strict host key checking.
-Trust each remote host once before its first sync:
+**SSH setup.** SSH uses your own keys and `~/.ssh/config`, in batch mode, so it never prompts. Unless your ssh
+config says otherwise for a host, trust it once before its first sync:
 
 ```bash
 ssh <host> true
@@ -133,7 +133,7 @@ python3 scripts/publish_feed.py --feed-dir /path/to/feed --id daily-2026-12-03 \
 - Report HTML is shown in `<iframe sandbox="">`: no scripts, no access to the page.
 - Deleting a **local** report removes it from the artifact library (after a confirmation). Deleting a
   **remote** report only hides it here; the remote copy is never touched.
-- Remote copies never follow symlinks, and SSH never accepts an unknown host key.
+- Remote copies never follow symlinks, and SSH never prompts; unknown host keys are refused unless your ssh config allows them.
 - Feed tokens are stored in an owner-only file and never sent back to the page.
 
 ## Development

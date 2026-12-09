@@ -46,7 +46,9 @@ SYNC_TIMEOUT_SECS = 60
 DETECT_TIMEOUT_SECS = 20
 DETECT_TTL_SECS = 600
 OPENED_TTL_SECS = 24 * 3600
-SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
+# No StrictHostKeyChecking here: ssh's default refuses unknown hosts in batch mode, and forcing it would
+# override hosts the user's ssh config deliberately configures otherwise (e.g. ones behind a proxy command).
+SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
 DETECT_MARKER = "KIROCREW_ARTIFACTS="
 REPORT_KINDS = ("html", "dashboard", "widget")
 DEFAULT_KINDS = ["html", "dashboard"]

@@ -182,9 +182,11 @@ JSON files are written atomically and owner-only (`0600`).
   `REMOTE_PATH_RE` (no `..`). `rsync` runs as an argv list with `--` before operands, never through a shell.
   It runs with `--no-links`, and served files are checked by their resolved path, so a symlink can never point a
   report at another file on this computer. Symlinked files in local folders are skipped.
-- SSH uses `BatchMode=yes` and `StrictHostKeyChecking=yes`. The host key must already be in
-  `~/.ssh/known_hosts`. Do not switch to `accept-new` or `no` to fix a first connection. Have
-  the user run `ssh <host> true` once instead.
+- SSH uses `BatchMode=yes` and never sets `StrictHostKeyChecking` itself. With ssh's default, batch mode
+  refuses a host whose key is not in `~/.ssh/known_hosts`; have the user run `ssh <host> true` once.
+  Do not pass `accept-new` or `no` to fix a first connection. Do not force `yes` either: it overrides hosts
+  the user's ssh config sets up on purpose (for example cloud dev boxes reached through a `ProxyCommand` with
+  `UserKnownHostsFile /dev/null`), and their sync then fails with "Host key verification failed".
 - URL feeds: https only (http allowed for loopback), no credentials in the URL, redirects only
   to the same origin (`_SameHostRedirect`), size caps on feed (8 MB) and per-report HTML
   (`MAX_REPORT_HTML`, 25 MB, also the rsync `--max-size`).
