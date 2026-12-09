@@ -13,6 +13,8 @@ type Artifact = {
   content?: string
 }
 
+// ?demo: a clean state for README screenshots (no errors, no suggestions, no sync running).
+const DEMO = new URLSearchParams(globalThis.location?.search || '').has('demo')
 const daysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString()
 const page = (title: string, body: string) =>
   `<!doctype html><html><body style="font-family:system-ui;padding:24px"><h1>${title}</h1><p>${body}</p></body></html>`
@@ -29,17 +31,51 @@ const weekly = (days: number, label: string): Artifact => ({
   content: page('Weekly report', 'Four papers read, two worth a closer look.'),
 })
 
+const COST_REPORT = `<!doctype html><html><head><style>
+  body { font: 15px/1.55 system-ui, sans-serif; color: #1f2933; margin: 0; padding: 32px 36px; background: #fff; }
+  h1 { font-size: 24px; margin: 0 0 4px; } .sub { color: #66788a; margin: 0 0 24px; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 28px; }
+  .kpi { border: 1px solid #e4e7ec; border-radius: 10px; padding: 14px 16px; }
+  .kpi b { display: block; font-size: 22px; } .kpi span { color: #66788a; font-size: 13px; }
+  .kpi .down, .down { color: #0f9d76; } .kpi .up, .up { color: #d1453b; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; } td, th { padding: 8px 6px; border-bottom: 1px solid #eef0f3; text-align: left; }
+  th { color: #66788a; font-weight: 500; } td:last-child, th:last-child { text-align: right; }
+</style></head><body>
+  <h1>Weekly cost report</h1><p class="sub">Dec 1 – Dec 7, 2026 · all accounts</p>
+  <div class="kpis">
+    <div class="kpi"><span>Total spend</span><b>$18,420</b><span class="down">▼ 8% vs last week</span></div>
+    <div class="kpi"><span>Forecast (month)</span><b>$79,100</b><span class="down">▼ 3% vs budget</span></div>
+    <div class="kpi"><span>Idle resources</span><b>14</b><span class="up">▲ 2 new</span></div>
+  </div>
+  <h2>Daily spend</h2>
+  <svg viewBox="0 0 560 150" width="560" height="150" role="img" aria-label="Daily spend chart">
+    <g fill="#27b4d8">
+      <rect x="10" y="40" width="60" height="100" rx="6"/><rect x="90" y="30" width="60" height="110" rx="6"/>
+      <rect x="170" y="52" width="60" height="88" rx="6"/><rect x="250" y="46" width="60" height="94" rx="6"/>
+      <rect x="330" y="62" width="60" height="78" rx="6"/><rect x="410" y="96" width="60" height="44" rx="6" fill="#9fdcec"/>
+      <rect x="490" y="104" width="60" height="36" rx="6" fill="#9fdcec"/>
+    </g>
+  </svg>
+  <h2 style="margin-top:24px">Biggest changes</h2>
+  <table><tr><th>Service</th><th>Change</th><th>Spend</th></tr>
+    <tr><td>Compute</td><td class="down">−$1,120</td><td>$9,840</td></tr>
+    <tr><td>Storage</td><td class="up">+$310</td><td>$3,215</td></tr>
+    <tr><td>Data transfer</td><td class="down">−$240</td><td>$1,960</td></tr>
+  </table>
+</body></html>`
+
 const localReports: Artifact[] = [
   {
-    slug: 'daily-cr-summary',
-    name: 'Daily CR summary',
+    slug: 'daily-review-summary',
+    name: 'Daily review summary',
     kind: 'html',
     description: '12 reviews checked. Two need your attention.',
-    tags: ['report-inbox', 'agent:CR-Reviewer'],
+    tags: ['report-inbox', 'agent:Review-Bot'],
     source: 'cron',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    content: '<!doctype html><html><body style="font-family:system-ui;padding:24px"><h1>Daily CR summary</h1><p>12 reviews checked. Two need your attention.</p><h2>Needs you</h2><p>CR-1842: the retry path can drop a failed request.</p></body></html>',
+    created_at: daysAgo(0.01),
+    updated_at: daysAgo(0.01),
+    content: '<!doctype html><html><body style="font-family:system-ui;padding:24px"><h1>Daily review summary</h1><p>12 reviews checked. Two need your attention.</p><h2>Needs you</h2><p>PR #1842: the retry path can drop a failed request.</p></body></html>',
   },
   {
     slug: 'security-findings',
@@ -48,8 +84,8 @@ const localReports: Artifact[] = [
     description: 'Three new findings across two packages.',
     tags: ['report-inbox', 'agent:Security-Agent'],
     source: 'chat',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
+    created_at: daysAgo(0.02),
+    updated_at: daysAgo(0.02),
     content: page('Security findings', 'Three new findings across two packages.'),
   },
   weekly(1, 'Dec 1–7, 2026'),
@@ -99,7 +135,7 @@ const localReports: Artifact[] = [
     source: 'cron',
     created_at: new Date(Date.now() - 86400000).toISOString(),
     updated_at: new Date(Date.now() - 86400000).toISOString(),
-    content: '<!doctype html><html><body style="font-family:system-ui;padding:24px"><h1>Weekly cost report</h1><p>Spend is down 8% from last week.</p></body></html>',
+    content: COST_REPORT,
   },
   {
     slug: 'pipeline-health',
@@ -119,8 +155,8 @@ let prefs = {
   kinds: ['html', 'dashboard'],
   rules: [] as Rule[],
   series: {} as Record<string, { keep: number; pinned: boolean }>,
-  known_agents: [] as string[],
-  dismissed: [] as string[],
+  known_agents: (DEMO ? ['meeting-prep', 'Technical Researcher', 'repo-watcher'] : []) as string[],
+  dismissed: (DEMO ? ['pin:This crew|Technical Researcher|weekly report technical researcher'] : []) as string[],
   auto_archive_days: 0,
   archive_superseded: false,
   auto_folders: true,
@@ -191,8 +227,8 @@ const remoteReports = [
     run: 'chat',
     source_name: 'Remote crew',
     description: 'Team dashboard by Dashboard Publisher',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
+    created_at: daysAgo(0.03),
+    updated_at: daysAgo(0.03),
     html: '<!doctype html><html><body style="font-family:system-ui;padding:24px"><h1>Team dashboard</h1><div id="chart"></div><script>document.getElementById("chart").textContent = "chart"</script></body></html>',
   },
   {
@@ -204,8 +240,8 @@ const remoteReports = [
     run: 'cron',
     source_name: 'Devbox',
     description: 'Five papers summarized from the overnight run.',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
+    created_at: daysAgo(0.04),
+    updated_at: daysAgo(0.04),
     html: '<!doctype html><html><body style="font-family:system-ui;padding:24px"><h1>Nightly research digest</h1><p>Five papers summarized from the overnight run.</p></body></html>',
   },
 ]
@@ -249,7 +285,7 @@ function remoteIndex() {
   ]
   return {
     reports: reports.map(({ html, ...report }) => ({ kind: 'html', tagged: true, ...report })),
-    errors: feeds.some((feed) => feed.id === 'lab') ? [{ id: 'lab', feed: 'Remote crew', error: LAB_ERROR }] : [],
+    errors: !DEMO && feeds.some((feed) => feed.id === 'lab') ? [{ id: 'lab', feed: 'Remote crew', error: LAB_ERROR }] : [],
     auto_folders: [
       {
         key: '/Users/me/.kiro/crew/workspace-member-meeting-prep/reports',
@@ -265,8 +301,8 @@ function remoteIndex() {
     ],
     sources: [{ id: 'workspaces', name: 'Workspace reports' }, ...feeds].map((feed) => ({
       id: feed.id,
-      synced_at: feed.id === 'lab' ? syncedAt / 1000 - 3600 : syncedAt / 1000,
-      error: feed.id === 'lab' ? LAB_ERROR : '',
+      synced_at: !DEMO && feed.id === 'lab' ? syncedAt / 1000 - 3600 : syncedAt / 1000,
+      error: !DEMO && feed.id === 'lab' ? LAB_ERROR : '',
       count: reports.filter((report) => report.source_id === feed.id).length,
       syncing: refreshing && feed.id === 'devbox',
     })),
@@ -308,7 +344,7 @@ const api = {
   async request(path: string, init?: RequestInit) {
     if (path === '/apps/report-inbox/api/prefs' && init?.body) return applyPrefs(JSON.parse(String(init.body)))
     if (path === '/apps/report-inbox/api/sync') {
-      if (Date.now() >= syncUntil) syncUntil = Date.now() + SYNC_MS
+      if (!DEMO && Date.now() >= syncUntil) syncUntil = Date.now() + SYNC_MS
       return { ...remoteIndex(), refreshing: true }
     }
     if (path.startsWith('/api/artifacts/') && init?.method === 'DELETE') {

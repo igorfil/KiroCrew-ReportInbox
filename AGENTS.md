@@ -20,7 +20,9 @@ The choice is stored in browser `localStorage` (`report-inbox:view`).
 | `ui/src/App.tsx` | The whole page (React). Styles are the `CSS` string at the bottom. |
 | `ui/src/reports.ts` | Pure helpers the page uses (series titles, hide rules, state actions, error text). No React, no SDK, so tests can import it. |
 | `ui/dist/index.mjs` | Built bundle the dashboard loads. **Committed** — the store installs it without building. |
-| `ui/preview/` | Standalone preview with a mock SDK and sample data. Not shipped. |
+| `ui/preview/` | Standalone preview with a mock SDK and sample data. Not shipped. `?demo` gives the clean state for screenshots; `screenshots.mjs` regenerates `assets/screenshot-*.png`. |
+| `assets/` | Icon and the README screenshots. |
+| `.github/workflows/tests.yml` | CI: backend tests, UI tests, and a check that the committed `ui/dist/index.mjs` matches the source. |
 | `tests/` | Backend tests (pytest). `tests/fixtures/` is shared with `ui/src/reports.test.ts`. Their `pyproject.toml` lives here, not at the repo root: a root `pyproject.toml` makes a store install run `pip install .` into the gateway. |
 | `skills/publish-report/SKILL.md` | Tells agents how to publish a report. |
 | `agents/report-publisher.json` | Agent that writes and publishes reports. |
@@ -245,7 +247,7 @@ Install it only on the crew where you read reports. Remote crews need nothing in
 - `app.json` has no `platform` block (so the store says "not on Windows") and no `minKiroCrewVersion`.
   `ui.pages[].icon` is ignored for apps that are not built in.
 - The page polls every 30 s even when hidden. It could pause while `useAppInfo().active === false`.
-- Add screenshots, and check that `assets/icon.png` is opaque (the publishing guide asks for that) before listing in the App Store.
+- `assets/icon.png` is transparent; the App Store publishing guide asks for an opaque icon.
 
 ## Publishing
 
